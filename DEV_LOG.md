@@ -715,3 +715,49 @@ git config core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"
 
 - **D-25**：本项目远程访问优先使用 SSH，不使用已损坏的内置 HTTPS 凭据助手。
 - **D-26**：Git 的网络传输固定调用 Windows OpenSSH，避免调用 DeepSeek Harness 中异常的 `sh.exe` / `bash.exe`。
+
+---
+
+## D09 · 2026-12-06 · SSH 22 端口被代理拦截
+
+### 一、失败现象
+
+测试 GitHub SSH 和 Git 推送时均返回：
+
+```text
+Connection closed by 198.18.0.33 port 22
+fatal: Could not read from remote repository.
+```
+
+`198.18.0.33` 是当前代理软件使用的虚拟出口地址，表示请求尚未到达 GitHub；
+问题来自网络环境关闭或拦截了 SSH 默认的 22 端口。
+
+### 二、解决方式
+
+GitHub 官方提供 `ssh.github.com:443` 作为 SSH 备用入口。正式仓库地址已改为：
+
+```text
+ssh://git@ssh.github.com:443/mirotic-A/pin2code.git
+```
+
+Windows OpenSSH 配置保持不变：
+
+```text
+C:/Windows/System32/OpenSSH/ssh.exe
+```
+
+### 三、当前验证命令
+
+```powershell
+ssh -T -p 443 git@ssh.github.com
+```
+
+通过后执行：
+
+```powershell
+& $git push -u origin main
+```
+
+### 四、新增决策
+
+- **D-27**：当前网络环境下 GitHub SSH 固定使用 `ssh.github.com:443`，不使用被拦截的 22 端口。
