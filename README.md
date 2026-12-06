@@ -82,6 +82,7 @@ node src/cli.js inspect `
 node src/cli.js generate `
   artifacts/board-contract/mcu-sensor-contract.json `
   --target stm32-hal `
+  --i2c-timing I2C1=0x实际TIMINGR值 `
   --output-dir generated/stm32-hal
 ```
 
@@ -92,6 +93,7 @@ node src/cli.js generate `
 - 按键、LED 的端口、引脚和有效电平；
 - 按键读取与 LED 控制的内联 HAL 函数；
 - GPIO 端口时钟、I²C 复用引脚、按键上/下拉和 LED 初态初始化；
+- `I2C_HandleTypeDef`、`PIN2CODE_I2C1_Init()` 和句柄获取函数；
 - 机器可读的生成报告。
 
 复用功能来自显式的 MCU 能力 profile：
@@ -100,8 +102,8 @@ node src/cli.js generate `
 profiles/devices/stm32g030f6p6.json
 ```
 
-第一版不会猜测 I²C 时序、时钟树或外设句柄，因此暂不生成完整的
-`I2C_HandleTypeDef` 初始化代码。
+第一版不会猜测 I²C 时序或时钟树。未通过 `--i2c-timing` 提供验证过的
+`TIMINGR` 数值时，`pin2code_i2c.c` 会主动触发编译错误，防止错误时序进入实板。
 
 ## Board Contract
 

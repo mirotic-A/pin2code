@@ -3,7 +3,8 @@
   "target": "stm32-hal",
   "files": [
     "pin2code_board.h",
-    "pin2code_board.c"
+    "pin2code_board.c",
+    "pin2code_i2c.c"
   ],
   "header": {
     "schemaVersion": "0.1",
@@ -44,5 +45,15 @@
         "led:D1"
       ]
     }
+  },
+  "i2cInit": {
+    "schemaVersion": "0.1",
+    "generator": "stm32-hal-i2c-init",
+    "controllers": [
+      {
+        "controller": "I2C1",
+        "timing": "external:PIN2CODE_I2C1_TIMING"
+      }
+    ]
   }
 }

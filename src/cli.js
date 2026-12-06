@@ -10,6 +10,7 @@ import { captureNetlistFromProject } from "./eda-client.js";
 import {
   generateStm32HalBoardHeader,
   generateStm32HalBoardInit,
+  generateStm32HalI2cInit,
 } from "./generators/stm32-hal.js";
 
 const USAGE = `PIN2CODE 0.1.0
@@ -35,6 +36,7 @@ Options for generate:
   --target <name>      Generator target. Currently: stm32-hal.
   --output-dir <dir>   Required output directory for generated files.
   --profile <file>     Override the default device capability profile.
+  --i2c-timing <id=val> Provide I2C timing, e.g. I2C1=0x10000000.
   --schematic <name>   Select a schematic when reading an .eprj3 project.
   --page <name>        Select a schematic page.
 
@@ -222,6 +224,7 @@ function parseGenerateArgs(args) {
     outputDir: null,
     target: "stm32-hal",
     profilePath: null,
+    i2cTimings: {},
     schematicName: null,
     pageName: null,
   };
@@ -236,6 +239,7 @@ function parseGenerateArgs(args) {
       argument === "--target" ||
       argument === "--output-dir" ||
       argument === "--profile" ||
+      argument === "--i2c-timing" ||
       argument === "--schematic" ||
       argument === "--page"
     ) {
@@ -247,6 +251,17 @@ function parseGenerateArgs(args) {
       if (argument === "--target") options.target = value;
       if (argument === "--output-dir") options.outputDir = value;
       if (argument === "--profile") options.profilePath = value;
+      if (argument === "--i2c-timing") {
+        const separator = value.indexOf("=");
+        if (separator <= 0 || separator === value.length - 1) {
+          failUsage(
+            "--i2c-timing requires a value such as I2C1=0x10000000",
+          );
+        }
+        options.i2cTimings[value.slice(0, separator)] = value.slice(
+          separator + 1,
+        );
+      }
       if (argument === "--schematic") options.schematicName = value;
       if (argument === "--page") options.pageName = value;
       continue;
@@ -318,6 +333,9 @@ async function generate(args) {
   const profile = await loadDeviceProfile(contract, options.profilePath);
   const header = generateStm32HalBoardHeader(contract, { profile });
   const boardInit = generateStm32HalBoardInit(contract, profile);
+  const i2cInit = generateStm32HalI2cInit(contract, profile, {
+    timings: options.i2cTimings,
+  });
   const outputDirectory = resolve(options.outputDir);
   await mkdir(outputDirectory, { recursive: true });
   await writeFile(
@@ -331,14 +349,24 @@ async function generate(args) {
     "utf8",
   );
   await writeFile(
+    join(outputDirectory, "pin2code_i2c.c"),
+    i2cInit.content,
+    "utf8",
+  );
+  await writeFile(
     join(outputDirectory, "pin2code_generation.json"),
     `${JSON.stringify(
       {
         schemaVersion: "0.1",
         target: "stm32-hal",
-        files: ["pin2code_board.h", "pin2code_board.c"],
+        files: [
+          "pin2code_board.h",
+          "pin2code_board.c",
+          "pin2code_i2c.c",
+        ],
         header: header.report,
         boardInit: boardInit.report,
+        i2cInit: i2cInit.report,
       },
       null,
       2,

@@ -10,6 +10,7 @@ import {
   BoardGenerationError,
   generateStm32HalBoardHeader,
   generateStm32HalBoardInit,
+  generateStm32HalI2cInit,
 } from "../src/generators/stm32-hal.js";
 
 const fixturePath = new URL(
@@ -79,6 +80,9 @@ test("generated header passes a C syntax check with a HAL stub", async () => {
   const profile = await loadProfile();
   const result = generateStm32HalBoardHeader(contract, { profile });
   const implementation = generateStm32HalBoardInit(contract, profile);
+  const i2cInit = generateStm32HalI2cInit(contract, profile, {
+    timings: { I2C1: "0x10000000" },
+  });
   const directory = await mkdtemp(join(tmpdir(), "pin2code-c-"));
 
   try {
@@ -96,6 +100,21 @@ typedef struct {
     uint32_t Speed;
     uint32_t Alternate;
 } GPIO_InitTypeDef;
+typedef struct {
+    uint32_t Timing;
+    uint32_t OwnAddress1;
+    uint32_t AddressingMode;
+    uint32_t DualAddressMode;
+    uint32_t OwnAddress2;
+    uint32_t OwnAddress2Masks;
+    uint32_t GeneralCallMode;
+    uint32_t NoStretchMode;
+} I2C_InitTypeDef;
+typedef struct {
+    void *Instance;
+    I2C_InitTypeDef Init;
+} I2C_HandleTypeDef;
+typedef enum { HAL_OK = 0, HAL_ERROR = 1 } HAL_StatusTypeDef;
 extern GPIO_TypeDef pin2code_gpio_a;
 extern GPIO_TypeDef pin2code_gpio_b;
 #define GPIOA (&pin2code_gpio_a)
@@ -115,6 +134,13 @@ extern GPIO_TypeDef pin2code_gpio_b;
 #define __HAL_RCC_GPIOA_CLK_ENABLE() ((void)0)
 #define __HAL_RCC_GPIOB_CLK_ENABLE() ((void)0)
 #define __HAL_RCC_I2C1_CLK_ENABLE() ((void)0)
+#define I2C1 ((void *)1)
+#define I2C_ADDRESSINGMODE_7BIT 0U
+#define I2C_DUALADDRESS_DISABLE 0U
+#define I2C_OA2_NOMASK 0U
+#define I2C_GENERALCALL_DISABLE 0U
+#define I2C_NOSTRETCH_DISABLE 0U
+HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *);
 void HAL_GPIO_Init(GPIO_TypeDef *, GPIO_InitTypeDef *);
 void HAL_GPIO_WritePin(GPIO_TypeDef *, uint16_t, GPIO_PinState);
 GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *, uint16_t);
@@ -133,10 +159,17 @@ GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *, uint16_t);
       "utf8",
     );
     await writeFile(
+      join(directory, "pin2code_i2c.c"),
+      i2cInit.content,
+      "utf8",
+    );
+    await writeFile(
       join(directory, "check.c"),
       `#include "pin2code_board.h"
 int main(void) {
     PIN2CODE_Board_Init();
+    (void)PIN2CODE_I2C1_Init();
+    (void)PIN2CODE_I2C1_GetHandle();
     BOARD_LED_D1_SetActive(true);
     (void)BOARD_BUTTON_SW1_IsPressed();
     return 0;
@@ -157,6 +190,7 @@ int main(void) {
         directory,
         join(directory, "check.c"),
         join(directory, "pin2code_board.c"),
+        join(directory, "pin2code_i2c.c"),
       ],
       { encoding: "utf8", windowsHide: true },
     );
@@ -198,5 +232,34 @@ test("rejects a profile whose I2C pin mapping disagrees with the contract", asyn
     (error) =>
       error instanceof BoardGenerationError &&
       error.code === "PROFILE_PIN_MISMATCH",
+  );
+});
+
+test("generates an I2C handle initialization with explicit timing", async () => {
+  const contract = await loadContract();
+  const result = generateStm32HalI2cInit(
+    contract,
+    await loadProfile(),
+    { timings: { I2C1: "0x10000000" } },
+  );
+
+  assert.match(result.content, /#define PIN2CODE_I2C1_TIMING 0x10000000UL/);
+  assert.match(result.content, /static I2C_HandleTypeDef pin2code_hi2c_i2c1/);
+  assert.match(result.content, /\.Instance = I2C1/);
+  assert.match(result.content, /HAL_I2C_Init/);
+  assert.equal(result.report.controllers[0].timing, "0x10000000");
+});
+
+test("requires external timing data when no timing register is supplied", async () => {
+  const result = generateStm32HalI2cInit(
+    await loadContract(),
+    await loadProfile(),
+  );
+
+  assert.match(result.content, /#ifndef PIN2CODE_I2C1_TIMING/);
+  assert.match(result.content, /#error "PIN2CODE_I2C1_TIMING/);
+  assert.equal(
+    result.report.controllers[0].timing,
+    "external:PIN2CODE_I2C1_TIMING",
   );
 });

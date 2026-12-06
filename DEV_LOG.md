@@ -1315,3 +1315,87 @@ fail 0
 
 - **D-39**：MCU 复用功能和控制器能力必须来自 profile，代码生成器不得内置猜测规则。
 - **D-40**：引脚初始化与 I²C 时序初始化分离，前者已实现，后者等待显式时钟配置。
+
+---
+
+## D16 · 2026-12-07 · I²C 句柄初始化与 Timing 安全保护
+
+### 一、新增生成内容
+
+新增：
+
+```text
+artifacts/generated/stm32-hal/pin2code_i2c.c
+```
+
+生成：
+
+- `I2C_HandleTypeDef` 静态句柄；
+- `PIN2CODE_I2C1_GetHandle()`；
+- `PIN2CODE_I2C1_Init()`；
+- 7 位地址、无双地址、无广播、无时钟拉伸等基础配置；
+- 调用 `HAL_I2C_Init()`。
+
+### 二、Timing 安全策略
+
+I²C timing 与系统时钟、时钟源和 HAL 版本相关，不能从原理图推断。
+
+CLI 新增：
+
+```powershell
+--i2c-timing I2C1=0x验证后的TIMINGR
+```
+
+如果未提供 timing，生成文件会包含：
+
+```c
+#ifndef PIN2CODE_I2C1_TIMING
+#error "PIN2CODE_I2C1_TIMING must be defined from the verified system clock configuration"
+#endif
+```
+
+因此正式构建会立即失败，不会把未经验证的时序静默烧录到硬件。
+
+### 三、生成命令示例
+
+```powershell
+node src/cli.js generate `
+  artifacts/board-contract/mcu-sensor-contract.json `
+  --target stm32-hal `
+  --i2c-timing I2C1=0x验证后的TIMINGR `
+  --output-dir artifacts/generated/stm32-hal
+```
+
+当前仓库中的固定产物未填写虚构 timing，生成报告标记为：
+
+```text
+external:PIN2CODE_I2C1_TIMING
+```
+
+### 四、自动化测试
+
+```text
+tests 25
+pass 25
+fail 0
+```
+
+新增覆盖：
+
+- I²C 句柄生成；
+- `PIN2CODE_I2C1_Init()`；
+- 明确的 timing 参数；
+- 缺少 timing 时的编译期保护；
+- 与 HAL 桩一起通过 C 语法检查。
+
+### 五、下一步
+
+1. 生成 BME280 驱动接口和基础读取实现。
+2. 生成 SSD1306 基础显示接口。
+3. 使用 HAL I²C 句柄把驱动接入生成代码。
+4. 在硬件测试中根据实际主频计算并填入 TIMINGR。
+
+### 六、新增决策
+
+- **D-41**：I²C TIMINGR 必须由经过验证的目标时钟配置提供，仓库不得提交猜测值。
+- **D-42**：生成器可以生成完整 `HAL_I2C_Init()`，但缺少 timing 时必须编译失败。

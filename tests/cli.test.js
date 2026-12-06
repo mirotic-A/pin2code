@@ -122,6 +122,8 @@ test("generate writes an STM32 HAL board header", async () => {
       semanticFixture,
       "--target",
       "stm32-hal",
+      "--i2c-timing",
+      "I2C1=0x10000000",
       "--output-dir",
       outputDirectory,
     ]);
@@ -138,6 +140,12 @@ test("generate writes an STM32 HAL board header", async () => {
       "utf8",
     );
     assert.match(implementation, /PIN2CODE_Board_Init/);
+    const i2c = await readFile(
+      join(outputDirectory, "pin2code_i2c.c"),
+      "utf8",
+    );
+    assert.match(i2c, /PIN2CODE_I2C1_Init/);
+    assert.match(i2c, /0x10000000UL/);
     const report = JSON.parse(
       await readFile(
         join(outputDirectory, "pin2code_generation.json"),
@@ -147,6 +155,7 @@ test("generate writes an STM32 HAL board header", async () => {
     assert.equal(report.target, "stm32-hal");
     assert.equal(report.header.generator, "stm32-hal-board-header");
     assert.equal(report.boardInit.generator, "stm32-hal-board-init");
+    assert.equal(report.i2cInit.generator, "stm32-hal-i2c-init");
   } finally {
     await rm(outputDirectory, { recursive: true, force: true });
   }

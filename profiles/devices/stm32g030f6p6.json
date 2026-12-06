@@ -5,6 +5,7 @@
   "controllers": {
     "I2C1": {
       "clockMacro": "__HAL_RCC_I2C1_CLK_ENABLE",
+      "timingMacro": "PIN2CODE_I2C1_TIMING",
       "pins": {
         "SCL": {
           "pin": "PB6",

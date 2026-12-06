@@ -41,6 +41,9 @@ extern "C" {
 
 void PIN2CODE_Board_Init(void);
 
+HAL_StatusTypeDef PIN2CODE_I2C1_Init(void);
+I2C_HandleTypeDef *PIN2CODE_I2C1_GetHandle(void);
+
 static inline bool BOARD_BUTTON_SW1_IsPressed(void) {
     const GPIO_PinState state = HAL_GPIO_ReadPin(BOARD_BUTTON_SW1_PORT, BOARD_BUTTON_SW1_PIN);
     return BOARD_BUTTON_SW1_ACTIVE_LOW ? state == GPIO_PIN_RESET : state == GPIO_PIN_SET;
