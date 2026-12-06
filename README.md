@@ -22,6 +22,9 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 - 从真实原理图导出 `JLCEDA` JSON 网表和 `Protel2` 文本网表；
 - 从 `JLCEDA` 网表构建 Board Contract；
 - 校验重复位号、单引脚网络等常见问题；
+- 推断 MCU、传感器、显示屏、LED、按键和基础无源器件角色；
+- 识别 I²C 总线的 SCL/SDA、MCU 引脚、端点、地址和证据；
+- 识别按键/LED GPIO、有效电平及 3V3/GND 电源轨；
 - 使用真实网表样本运行自动化测试。
 - 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
 - 建立公开 GitHub 仓库和连续开发提交。
@@ -72,7 +75,15 @@ node src/cli.js inspect fixtures/board-contract/minimal-netlist.json
 - 元件位号、器件名、值、封装和符号；
 - 每个引脚的编号、名称、所属网络；
 - 按网络名分组的连接关系；
+- 元件角色与角色判断证据；
+- I²C 总线、GPIO 信号和电源轨约束；
 - 可定位的结构化和电气诊断。
+
+语义推断遵循“有证据才生成约束”的原则：
+
+- I²C 地址只读取工程属性，不使用芯片默认地址猜测；
+- 按键和 LED 的有效电平只读取工程属性，缺失时保持 `null` 并告警；
+- I²C 总线必须能看到 SCL、SDA 和 MCU 侧引脚，否则降低置信度。
 
 生成入口：
 

@@ -29,7 +29,8 @@ test("builds components, pins and nets from a real JLCEDA netlist", async () => 
   assert.equal(contract.stats.connectedPinCount, 4);
   assert.equal(contract.stats.netCount, 2);
   assert.equal(contract.stats.errorCount, 0);
-  assert.equal(contract.stats.warningCount, 0);
+  assert.equal(contract.stats.warningCount, 1);
+  assert.equal(contract.diagnostics[0].code, "NO_MCU_DETECTED");
 
   assert.deepEqual(
     contract.components.map((component) => component.designator),
@@ -96,6 +97,9 @@ test("warns when a net has only one connected pin", () => {
   );
 
   assert.equal(contract.stats.netCount, 1);
-  assert.equal(contract.stats.warningCount, 1);
-  assert.equal(contract.diagnostics[0].code, "SINGLE_PIN_NET");
+  assert.ok(
+    contract.diagnostics.some(
+      (diagnostic) => diagnostic.code === "SINGLE_PIN_NET",
+    ),
+  );
 });

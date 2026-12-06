@@ -816,3 +816,125 @@ Set-Location "D:\GPTData\pin2code"
 
 - **D-28**：每个功能里程碑完成后都提交并推送，不允许积压多个功能后一次性提交。
 - **D-29**：正式仓库固定使用 `ssh.github.com:443`，并保持 `main` 跟踪 `origin/main`。
+
+---
+
+## D11 · 2026-12-06 · 外设语义与证据化 Board Contract
+
+### 一、本阶段目标
+
+把 Board Contract 从“元件、引脚、网络清单”升级为可用于生成固件的板级语义约束。
+
+### 二、已实现能力
+
+| 能力 | 状态 |
+|---|---|
+| MCU / 传感器 / 显示屏 / LED / 按键 / 电阻角色识别 | ✅ |
+| I²C SCL/SDA 配对 | ✅ |
+| I²C MCU 侧引脚定位 | ✅ |
+| I²C 端点与显式地址提取 | ✅ |
+| 按键 / LED GPIO 信号定位 | ✅ |
+| 有效电平提取 | ✅ 仅使用工程属性 |
+| 3V3 / GND / VCC / VDD / VBUS 电源轨识别 | ✅ |
+| 角色、总线和信号证据 | ✅ |
+| 缺失信息告警 | ✅ |
+
+### 三、证据原则
+
+1. 器件角色只根据 `DeviceName` 与器件类型规则推断。
+2. I²C 地址只采用工程属性 `I2C Address` / `Address`，不使用芯片默认地址。
+3. 按键与 LED 的有效电平只采用 `Active Level` / `Polarity` / `Active State`。
+4. 缺少有效电平时输出 `UNKNOWN_ACTIVE_LEVEL`，保持 `activeLevel: null`。
+5. I²C 引脚不完整、没有 MCU 引脚等情况必须产生诊断。
+6. 所有总线、GPIO 和角色都携带结构化 `evidence`。
+
+### 四、验证样本
+
+新增语义验证样本：
+
+```text
+fixtures/board-contract/mcu-sensor-netlist.json
+```
+
+样本包含：
+
+- `STM32G030F6P6`
+- `BME280`
+- `SSD1306 OLED`
+- `LED_0603`
+- `SW_Push`
+- `Res_0603`
+
+该样本目前是人工整理的可控语义 fixture，遵循 JLCEDA 网表结构；下一阶段需要用第二块真实 EDA 工程替换或交叉验证，不能把它宣传为真实板卡导入结果。
+
+### 五、实际 Board Contract 输出
+
+生成命令：
+
+```powershell
+node src/cli.js inspect `
+  fixtures/board-contract/mcu-sensor-netlist.json `
+  --output artifacts/board-contract/mcu-sensor-contract.json
+```
+
+输出：
+
+```text
+Board Contract written to artifacts\board-contract\mcu-sensor-contract.json
+6 components, 6 nets, 0 errors
+```
+
+识别结果：
+
+| 约束 | 值 |
+|---|---|
+| I²C 总线 | `I2C1_SCL / I2C1_SDA` |
+| MCU 引脚 | `PB6 / PB7` |
+| BME280 | `U2`, `0x76` |
+| OLED | `U3`, `0x3C` |
+| 按键 | `SW1`, `PA0`, 低有效 |
+| LED | `D1`, `PA1`, 高有效 |
+| 电源轨 | `3V3`, `GND` |
+
+### 六、自动化测试
+
+```text
+tests 14
+pass 14
+fail 0
+```
+
+新增测试覆盖：
+
+- 元件角色分类；
+- I²C 总线及端点地址；
+- MCU 侧 SCL/SDA 引脚；
+- 按键与 LED GPIO 约束；
+- 3V3/GND 电源轨；
+- 缺失有效电平时不得猜测。
+
+### 七、当前状态
+
+| 事项 | 状态 |
+|---|---|
+| Board Contract 基础结构 | ✅ |
+| 外设语义推断 | ✅ 第一版 |
+| 证据字段 | ✅ |
+| 真实双电阻工程读取 | ✅ |
+| 真实 MCU 传感器工程 | ⬜ 需创建并交叉验证 |
+| 人类可读 inspect 摘要 | ⬜ |
+| 固件代码生成 | ⬜ |
+
+### 八、下一步
+
+1. 在嘉立创 EDA 中创建第二块真实测试板；
+2. 使用同一语义规则读取其真实网表；
+3. 将语义 fixture 与真实工程输出做差异核对；
+4. 增加人类可读 `inspect --summary`；
+5. 基于稳定 Board Contract 生成第一版 STM32 HAL 引脚头文件。
+
+### 九、新增决策
+
+- **D-30**：所有外设语义必须携带证据并标注置信度。
+- **D-31**：I²C 地址和 GPIO 有效电平不得根据常见芯片默认值猜测。
+- **D-32**：语义 fixture 可用于规则测试，但不得作为真实硬件验证证据。

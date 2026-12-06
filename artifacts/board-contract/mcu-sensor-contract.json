@@ -1,0 +1,727 @@
+{
+  "schemaVersion": "0.1",
+  "source": {
+    "format": "jlc-eda-netlist",
+    "version": "2.0.0",
+    "projectId": "pin2code-mcu-sensor-fixture",
+    "projectPath": "D:\\GPTData\\pin2code\\fixtures\\board-contract\\mcu-sensor-netlist.json",
+    "schematicName": null,
+    "pageName": null
+  },
+  "components": [
+    {
+      "id": "led1",
+      "designator": "D1",
+      "device": "LED_0603",
+      "value": "Red",
+      "footprint": "LED0603",
+      "symbol": "symbol-led",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Active Level": "high",
+        "Designator": "D1",
+        "DeviceName": "LED_0603",
+        "FootprintName": "LED0603",
+        "Symbol": "symbol-led",
+        "Unique ID": "led1",
+        "Value": "Red"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "A",
+          "net": "LED_CTRL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "K",
+          "net": "GND",
+          "pinClass": null
+        }
+      ],
+      "role": "led",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "LED_0603"
+        }
+      ]
+    },
+    {
+      "id": "pullup1",
+      "designator": "R1",
+      "device": "Res_0603",
+      "value": "10K",
+      "footprint": "R0603",
+      "symbol": "symbol-resistor",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "R1",
+        "DeviceName": "Res_0603",
+        "FootprintName": "R0603",
+        "Symbol": "symbol-resistor",
+        "Unique ID": "pullup1",
+        "Value": "10K"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "1",
+          "net": "BTN_SENSE",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "2",
+          "net": "3V3",
+          "pinClass": null
+        }
+      ],
+      "role": "resistor",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "Res_0603"
+        }
+      ]
+    },
+    {
+      "id": "button1",
+      "designator": "SW1",
+      "device": "SW_Push",
+      "value": "KEY",
+      "footprint": "SW-SMD",
+      "symbol": "symbol-button",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Active Level": "low",
+        "Designator": "SW1",
+        "DeviceName": "SW_Push",
+        "FootprintName": "SW-SMD",
+        "Symbol": "symbol-button",
+        "Unique ID": "button1",
+        "Value": "KEY"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "1",
+          "net": "BTN_SENSE",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "2",
+          "net": "GND",
+          "pinClass": null
+        }
+      ],
+      "role": "button",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "SW_Push"
+        }
+      ]
+    },
+    {
+      "id": "mcu1",
+      "designator": "U1",
+      "device": "STM32G030F6P6",
+      "value": "STM32G030F6P6",
+      "footprint": "TSSOP-20",
+      "symbol": "symbol-mcu",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "U1",
+        "DeviceName": "STM32G030F6P6",
+        "FootprintName": "TSSOP-20",
+        "Symbol": "symbol-mcu",
+        "Unique ID": "mcu1",
+        "Value": "STM32G030F6P6"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "PB6",
+          "net": "I2C1_SCL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "PB7",
+          "net": "I2C1_SDA",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "3",
+          "pinName": "PA0",
+          "net": "BTN_SENSE",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "4",
+          "pinName": "PA1",
+          "net": "LED_CTRL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "5",
+          "pinName": "VDD",
+          "net": "3V3",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "6",
+          "pinName": "VSS",
+          "net": "GND",
+          "pinClass": null
+        }
+      ],
+      "role": "mcu",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "STM32G030F6P6"
+        }
+      ]
+    },
+    {
+      "id": "sensor1",
+      "designator": "U2",
+      "device": "BME280",
+      "value": "BME280",
+      "footprint": "LGA-8",
+      "symbol": "symbol-bme280",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "U2",
+        "DeviceName": "BME280",
+        "FootprintName": "LGA-8",
+        "I2C Address": "0x76",
+        "Symbol": "symbol-bme280",
+        "Unique ID": "sensor1",
+        "Value": "BME280"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "VDD",
+          "net": "3V3",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "GND",
+          "net": "GND",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "3",
+          "pinName": "SCL",
+          "net": "I2C1_SCL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "4",
+          "pinName": "SDA",
+          "net": "I2C1_SDA",
+          "pinClass": null
+        }
+      ],
+      "role": "sensor",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "BME280"
+        }
+      ]
+    },
+    {
+      "id": "display1",
+      "designator": "U3",
+      "device": "SSD1306",
+      "value": "0.96 OLED",
+      "footprint": "OLED-4PIN",
+      "symbol": "symbol-oled",
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "U3",
+        "DeviceName": "SSD1306",
+        "FootprintName": "OLED-4PIN",
+        "I2C Address": "0x3C",
+        "Symbol": "symbol-oled",
+        "Unique ID": "display1",
+        "Value": "0.96 OLED"
+      },
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "VCC",
+          "net": "3V3",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "GND",
+          "net": "GND",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "3",
+          "pinName": "SCL",
+          "net": "I2C1_SCL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "4",
+          "pinName": "SDA",
+          "net": "I2C1_SDA",
+          "pinClass": null
+        }
+      ],
+      "role": "display",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "SSD1306"
+        }
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "3V3",
+      "pins": [
+        {
+          "componentId": "pullup1",
+          "designator": "R1",
+          "device": "Res_0603",
+          "pinNumber": "2",
+          "pinName": "2"
+        },
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "5",
+          "pinName": "VDD"
+        },
+        {
+          "componentId": "sensor1",
+          "designator": "U2",
+          "device": "BME280",
+          "pinNumber": "1",
+          "pinName": "VDD"
+        },
+        {
+          "componentId": "display1",
+          "designator": "U3",
+          "device": "SSD1306",
+          "pinNumber": "1",
+          "pinName": "VCC"
+        }
+      ]
+    },
+    {
+      "name": "BTN_SENSE",
+      "pins": [
+        {
+          "componentId": "pullup1",
+          "designator": "R1",
+          "device": "Res_0603",
+          "pinNumber": "1",
+          "pinName": "1"
+        },
+        {
+          "componentId": "button1",
+          "designator": "SW1",
+          "device": "SW_Push",
+          "pinNumber": "1",
+          "pinName": "1"
+        },
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "3",
+          "pinName": "PA0"
+        }
+      ]
+    },
+    {
+      "name": "GND",
+      "pins": [
+        {
+          "componentId": "led1",
+          "designator": "D1",
+          "device": "LED_0603",
+          "pinNumber": "2",
+          "pinName": "K"
+        },
+        {
+          "componentId": "button1",
+          "designator": "SW1",
+          "device": "SW_Push",
+          "pinNumber": "2",
+          "pinName": "2"
+        },
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "6",
+          "pinName": "VSS"
+        },
+        {
+          "componentId": "sensor1",
+          "designator": "U2",
+          "device": "BME280",
+          "pinNumber": "2",
+          "pinName": "GND"
+        },
+        {
+          "componentId": "display1",
+          "designator": "U3",
+          "device": "SSD1306",
+          "pinNumber": "2",
+          "pinName": "GND"
+        }
+      ]
+    },
+    {
+      "name": "I2C1_SCL",
+      "pins": [
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "1",
+          "pinName": "PB6"
+        },
+        {
+          "componentId": "sensor1",
+          "designator": "U2",
+          "device": "BME280",
+          "pinNumber": "3",
+          "pinName": "SCL"
+        },
+        {
+          "componentId": "display1",
+          "designator": "U3",
+          "device": "SSD1306",
+          "pinNumber": "3",
+          "pinName": "SCL"
+        }
+      ]
+    },
+    {
+      "name": "I2C1_SDA",
+      "pins": [
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "2",
+          "pinName": "PB7"
+        },
+        {
+          "componentId": "sensor1",
+          "designator": "U2",
+          "device": "BME280",
+          "pinNumber": "4",
+          "pinName": "SDA"
+        },
+        {
+          "componentId": "display1",
+          "designator": "U3",
+          "device": "SSD1306",
+          "pinNumber": "4",
+          "pinName": "SDA"
+        }
+      ]
+    },
+    {
+      "name": "LED_CTRL",
+      "pins": [
+        {
+          "componentId": "led1",
+          "designator": "D1",
+          "device": "LED_0603",
+          "pinNumber": "1",
+          "pinName": "A"
+        },
+        {
+          "componentId": "mcu1",
+          "designator": "U1",
+          "device": "STM32G030F6P6",
+          "pinNumber": "4",
+          "pinName": "PA1"
+        }
+      ]
+    }
+  ],
+  "semantics": {
+    "buses": [
+      {
+        "id": "i2c:I2C1_SCL:I2C1_SDA",
+        "kind": "i2c",
+        "scl": {
+          "net": "I2C1_SCL",
+          "mcuPins": [
+            {
+              "componentId": "mcu1",
+              "designator": "U1",
+              "pinNumber": "1",
+              "pinName": "PB6"
+            }
+          ]
+        },
+        "sda": {
+          "net": "I2C1_SDA",
+          "mcuPins": [
+            {
+              "componentId": "mcu1",
+              "designator": "U1",
+              "pinNumber": "2",
+              "pinName": "PB7"
+            }
+          ]
+        },
+        "endpoints": [
+          {
+            "componentId": "sensor1",
+            "designator": "U2",
+            "device": "BME280",
+            "role": "sensor",
+            "address": "0x76",
+            "sclPin": "SCL",
+            "sdaPin": "SDA"
+          },
+          {
+            "componentId": "display1",
+            "designator": "U3",
+            "device": "SSD1306",
+            "role": "display",
+            "address": "0x3C",
+            "sclPin": "SCL",
+            "sdaPin": "SDA"
+          }
+        ],
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "connected-pins",
+            "net": "I2C1_SCL",
+            "pins": [
+              "U1:PB6",
+              "U2:SCL",
+              "U3:SCL"
+            ]
+          },
+          {
+            "kind": "connected-pins",
+            "net": "I2C1_SDA",
+            "pins": [
+              "U1:PB7",
+              "U2:SDA",
+              "U3:SDA"
+            ]
+          }
+        ]
+      }
+    ],
+    "gpio": [
+      {
+        "id": "button:SW1",
+        "kind": "button",
+        "componentId": "button1",
+        "designator": "SW1",
+        "net": "BTN_SENSE",
+        "mcuPins": [
+          {
+            "componentId": "mcu1",
+            "designator": "U1",
+            "pinNumber": "3",
+            "pinName": "PA0"
+          }
+        ],
+        "activeLevel": "low",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "peripheral-pin",
+            "componentId": "button1",
+            "designator": "SW1",
+            "pinNumber": "1",
+            "pinName": "1",
+            "net": "BTN_SENSE"
+          },
+          {
+            "kind": "property",
+            "componentId": "button1",
+            "property": "Active Level",
+            "value": "low"
+          }
+        ]
+      },
+      {
+        "id": "led:D1",
+        "kind": "led",
+        "componentId": "led1",
+        "designator": "D1",
+        "net": "LED_CTRL",
+        "mcuPins": [
+          {
+            "componentId": "mcu1",
+            "designator": "U1",
+            "pinNumber": "4",
+            "pinName": "PA1"
+          }
+        ],
+        "activeLevel": "high",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "peripheral-pin",
+            "componentId": "led1",
+            "designator": "D1",
+            "pinNumber": "1",
+            "pinName": "A",
+            "net": "LED_CTRL"
+          },
+          {
+            "kind": "property",
+            "componentId": "led1",
+            "property": "Active Level",
+            "value": "high"
+          }
+        ]
+      }
+    ],
+    "powerRails": [
+      {
+        "name": "3V3",
+        "category": "positive",
+        "nominalVoltage": 3.3,
+        "pins": [
+          {
+            "componentId": "pullup1",
+            "designator": "R1",
+            "device": "Res_0603",
+            "pinNumber": "2",
+            "pinName": "2"
+          },
+          {
+            "componentId": "mcu1",
+            "designator": "U1",
+            "device": "STM32G030F6P6",
+            "pinNumber": "5",
+            "pinName": "VDD"
+          },
+          {
+            "componentId": "sensor1",
+            "designator": "U2",
+            "device": "BME280",
+            "pinNumber": "1",
+            "pinName": "VDD"
+          },
+          {
+            "componentId": "display1",
+            "designator": "U3",
+            "device": "SSD1306",
+            "pinNumber": "1",
+            "pinName": "VCC"
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "net-name",
+            "net": "3V3",
+            "value": "3V3"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "category": "ground",
+        "nominalVoltage": null,
+        "pins": [
+          {
+            "componentId": "led1",
+            "designator": "D1",
+            "device": "LED_0603",
+            "pinNumber": "2",
+            "pinName": "K"
+          },
+          {
+            "componentId": "button1",
+            "designator": "SW1",
+            "device": "SW_Push",
+            "pinNumber": "2",
+            "pinName": "2"
+          },
+          {
+            "componentId": "mcu1",
+            "designator": "U1",
+            "device": "STM32G030F6P6",
+            "pinNumber": "6",
+            "pinName": "VSS"
+          },
+          {
+            "componentId": "sensor1",
+            "designator": "U2",
+            "device": "BME280",
+            "pinNumber": "2",
+            "pinName": "GND"
+          },
+          {
+            "componentId": "display1",
+            "designator": "U3",
+            "device": "SSD1306",
+            "pinNumber": "2",
+            "pinName": "GND"
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "net-name",
+            "net": "GND",
+            "value": "GND"
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "stats": {
+    "componentCount": 6,
+    "pinCount": 20,
+    "connectedPinCount": 20,
+    "netCount": 6,
+    "busCount": 1,
+    "gpioSignalCount": 2,
+    "powerRailCount": 2,
+    "errorCount": 0,
+    "warningCount": 0
+  }
+}

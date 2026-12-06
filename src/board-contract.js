@@ -1,3 +1,5 @@
+import { inferBoardSemantics } from "./board-semantics.js";
+
 export class BoardContractError extends Error {
   constructor(code, message, details = undefined) {
     super(message);
@@ -130,6 +132,11 @@ export function buildBoardContract(netlistText, context = {}) {
         normalizeString(properties["Add into BOM"]).toLowerCase() === "yes",
       convertToPcb:
         normalizeString(properties["Convert to PCB"]).toLowerCase() === "yes",
+      properties: Object.fromEntries(
+        Object.entries(properties)
+          .filter(([, value]) => typeof value === "string")
+          .sort(([left], [right]) => compareText(left, right)),
+      ),
       pins,
     };
 
@@ -203,6 +210,12 @@ export function buildBoardContract(netlistText, context = {}) {
     }
   }
 
+  const inferred = inferBoardSemantics({
+    components,
+    nets,
+    diagnostics,
+  });
+
   return {
     schemaVersion: "0.1",
     source: {
@@ -213,14 +226,18 @@ export function buildBoardContract(netlistText, context = {}) {
       schematicName: normalizeString(context.schematicName) || null,
       pageName: normalizeString(context.pageName) || null,
     },
-    components,
+    components: inferred.components,
     nets,
+    semantics: inferred.semantics,
     diagnostics,
     stats: {
       componentCount: components.length,
       pinCount: allPins.length,
       connectedPinCount: allPins.filter((pin) => pin.net).length,
       netCount: nets.length,
+      busCount: inferred.semantics.buses.length,
+      gpioSignalCount: inferred.semantics.gpio.length,
+      powerRailCount: inferred.semantics.powerRails.length,
       errorCount: diagnostics.filter((item) => item.severity === "error")
         .length,
       warningCount: diagnostics.filter(
