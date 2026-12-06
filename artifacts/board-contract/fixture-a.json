@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "0.1",
+  "source": {
+    "format": "jlc-eda-netlist",
+    "version": "2.0.0",
+    "projectId": "121edceb11251e33e1fd045fe4ec59e2c6b22061fc5435aa8b33a3d70f157680",
+    "projectPath": "C:\\Users\\32954\\Documents\\LCEDA-Pro\\projects\\PIN2CODE Fixture Probe A",
+    "schematicName": "Schematic1",
+    "pageName": "P1"
+  },
+  "components": [
+    {
+      "id": "gge1",
+      "designator": "R1",
+      "device": "Res_0603",
+      "value": "10K",
+      "footprint": "R0603",
+      "symbol": "f00960c5adc30523",
+      "addIntoBom": true,
+      "convertToPcb": true,
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "1",
+          "net": "PIN2CODE_NET_A",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "2",
+          "net": "PIN2CODE_NET_B",
+          "pinClass": null
+        }
+      ]
+    },
+    {
+      "id": "gge2",
+      "designator": "R2",
+      "device": "Res_0603",
+      "value": "10K",
+      "footprint": "R0603",
+      "symbol": "f00960c5adc30523",
+      "addIntoBom": true,
+      "convertToPcb": true,
+      "pins": [
+        {
+          "pinNumber": "1",
+          "pinName": "1",
+          "net": "PIN2CODE_NET_A",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "2",
+          "pinName": "2",
+          "net": "PIN2CODE_NET_B",
+          "pinClass": null
+        }
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "PIN2CODE_NET_A",
+      "pins": [
+        {
+          "componentId": "gge1",
+          "designator": "R1",
+          "device": "Res_0603",
+          "pinNumber": "1",
+          "pinName": "1"
+        },
+        {
+          "componentId": "gge2",
+          "designator": "R2",
+          "device": "Res_0603",
+          "pinNumber": "1",
+          "pinName": "1"
+        }
+      ]
+    },
+    {
+      "name": "PIN2CODE_NET_B",
+      "pins": [
+        {
+          "componentId": "gge1",
+          "designator": "R1",
+          "device": "Res_0603",
+          "pinNumber": "2",
+          "pinName": "2"
+        },
+        {
+          "componentId": "gge2",
+          "designator": "R2",
+          "device": "Res_0603",
+          "pinNumber": "2",
+          "pinName": "2"
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "componentCount": 2,
+    "pinCount": 4,
+    "connectedPinCount": 4,
+    "netCount": 2,
+    "errorCount": 0,
+    "warningCount": 0
+  }
+}

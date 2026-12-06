@@ -1,0 +1,17 @@
+{
+  "name": "pin2code",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Board-contract-driven embedded firmware agent",
+  "bin": {
+    "pin2code": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "inspect": "node src/cli.js inspect"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

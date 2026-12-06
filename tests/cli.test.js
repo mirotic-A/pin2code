@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const testDirectory = dirname(fileURLToPath(import.meta.url));
+const projectDirectory = dirname(testDirectory);
+const cliPath = join(projectDirectory, "src", "cli.js");
+const fixturePath = join(
+  projectDirectory,
+  "fixtures",
+  "board-contract",
+  "minimal-netlist.json",
+);
+
+function runCli(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, ...args], {
+      cwd: projectDirectory,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.once("error", reject);
+    child.once("close", (exitCode) => {
+      resolve({ exitCode, stdout, stderr });
+    });
+  });
+}
+
+test("inspect prints a Board Contract for a netlist file", async () => {
+  const result = await runCli(["inspect", fixturePath]);
+
+  assert.equal(result.exitCode, 0, result.stderr);
+  const contract = JSON.parse(result.stdout);
+  assert.equal(contract.stats.componentCount, 2);
+  assert.equal(contract.stats.netCount, 2);
+  assert.equal(contract.nets[0].name, "PIN2CODE_NET_A");
+});
+
+test("inspect can write a compact Board Contract to a file", async () => {
+  const outputDirectory = await mkdtemp(
+    join(tmpdir(), "pin2code-cli-test-"),
+  );
+  const outputPath = join(outputDirectory, "board.json");
+
+  try {
+    const result = await runCli([
+      "inspect",
+      fixturePath,
+      "--output",
+      outputPath,
+      "--compact",
+    ]);
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stderr, /Board Contract written to/);
+    const contract = JSON.parse(await readFile(outputPath, "utf8"));
+    assert.equal(contract.stats.componentCount, 2);
+    assert.equal(contract.source.projectPath, fixturePath);
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("inspect returns a stable usage error for a missing input", async () => {
+  const result = await runCli(["inspect"]);
+
+  assert.equal(result.exitCode, 2);
+  const error = JSON.parse(result.stderr);
+  assert.equal(error.error.code, "INVALID_ARGS");
+});

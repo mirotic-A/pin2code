@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+
+import { readFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+import { buildBoardContract } from "./board-contract.js";
+import { captureNetlistFromProject } from "./eda-client.js";
+
+const USAGE = `PIN2CODE 0.1.0
+
+Usage:
+  pin2code inspect <project-dir | netlist-file> [options]
+  pin2code --help
+  pin2code --version
+
+Commands:
+  inspect   Read a JLCEDA netlist and print a Board Contract as JSON.
+
+Options for inspect:
+  --schematic <name>   Select a schematic when inspecting an .eprj3 project.
+  --page <name>        Select a schematic page.
+  --output <file>      Write the Board Contract to a file.
+  --compact            Print compact JSON instead of formatted JSON.
+
+Examples:
+  pin2code inspect fixtures/board-contract/minimal-netlist.json
+  pin2code inspect "C:/boards/example.eprj3" --page P1 --output board.json
+`;
+
+function failUsage(message) {
+  const error = new Error(message);
+  error.exitCode = 2;
+  throw error;
+}
+
+function parseInspectArgs(args) {
+  const options = {
+    input: null,
+    schematicName: null,
+    pageName: null,
+    output: null,
+    compact: false,
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--help" || argument === "-h") {
+      options.help = true;
+      continue;
+    }
+    if (argument === "--compact") {
+      options.compact = true;
+      continue;
+    }
+    if (
+      argument === "--schematic" ||
+      argument === "--page" ||
+      argument === "--output"
+    ) {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) {
+        failUsage(`${argument} requires a value`);
+      }
+      index += 1;
+      if (argument === "--schematic") options.schematicName = value;
+      if (argument === "--page") options.pageName = value;
+      if (argument === "--output") options.output = value;
+      continue;
+    }
+    if (argument.startsWith("-")) {
+      failUsage(`Unknown option: ${argument}`);
+    }
+    if (options.input) {
+      failUsage(`Unexpected argument: ${argument}`);
+    }
+    options.input = argument;
+  }
+
+  return options;
+}
+
+async function pathInfo(inputPath) {
+  try {
+    return await stat(inputPath);
+  } catch (error) {
+    failUsage(
+      `Input path does not exist or cannot be read: ${inputPath}`,
+    );
+  }
+}
+
+async function loadInspection(input, options) {
+  const absoluteInput = resolve(input);
+  const info = await pathInfo(absoluteInput);
+
+  if (info.isDirectory() || absoluteInput.toLowerCase().endsWith(".eprj3")) {
+    const captured = await captureNetlistFromProject(absoluteInput, {
+      schematicName: options.schematicName,
+      pageName: options.pageName,
+    });
+    return {
+      contract: buildBoardContract(captured.netlist.content, {
+        projectPath: absoluteInput,
+        schematicName:
+          captured.page?.schematicName ?? options.schematicName,
+        pageName: captured.page?.name ?? options.pageName,
+      }),
+      captured,
+    };
+  }
+
+  return {
+    contract: buildBoardContract(await readFile(absoluteInput, "utf8"), {
+      projectPath: absoluteInput,
+      schematicName: options.schematicName,
+      pageName: options.pageName,
+    }),
+    captured: null,
+  };
+}
+
+async function inspect(args) {
+  const options = parseInspectArgs(args);
+  if (options.help) {
+    process.stdout.write(USAGE);
+    return;
+  }
+  if (!options.input) {
+    failUsage("inspect requires a project directory or netlist file");
+  }
+
+  const result = await loadInspection(options.input, options);
+  const json = JSON.stringify(
+    result.contract,
+    null,
+    options.compact ? 0 : 2,
+  );
+
+  if (options.output) {
+    const outputPath = resolve(options.output);
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, `${json}\n`, "utf8");
+    process.stderr.write(
+      `Board Contract written to ${outputPath}\n` +
+        `${result.contract.stats.componentCount} components, ` +
+        `${result.contract.stats.netCount} nets, ` +
+        `${result.contract.stats.errorCount} errors\n`,
+    );
+    return;
+  }
+
+  process.stdout.write(`${json}\n`);
+}
+
+async function main(argv) {
+  const [command, ...args] = argv;
+
+  if (!command || command === "--help" || command === "-h" || command === "help") {
+    process.stdout.write(USAGE);
+    return;
+  }
+  if (command === "--version" || command === "-v") {
+    process.stdout.write("0.1.0\n");
+    return;
+  }
+  if (command === "inspect") {
+    await inspect(args);
+    return;
+  }
+
+  failUsage(`Unknown command: ${command}`);
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  const exitCode = error?.exitCode ?? 1;
+  const payload = {
+    ok: false,
+    error: {
+      code: error?.code ?? (exitCode === 2 ? "INVALID_ARGS" : "ERROR"),
+      message: error instanceof Error ? error.message : String(error),
+      ...(error?.details ? { details: error.details } : {}),
+    },
+  };
+  process.stderr.write(`${JSON.stringify(payload, null, 2)}\n`);
+  process.exitCode = exitCode;
+});
