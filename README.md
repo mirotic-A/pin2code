@@ -1,0 +1,93 @@
+# PIN2CODE
+
+> 板级约束驱动的嵌入式固件 Agent
+
+参赛话题：`#嘉立创EDA AI生态热身赛`
+
+PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：从真实 `.eprj3`
+工程读取 MCU、元件、引脚和网络，生成可审阅的 Board Contract，再据此生成、
+修改并验证嵌入式代码。
+
+## 当前阶段
+
+项目已完成第一个技术纵切面：
+
+- 通过嘉立创 EDA CLI 打开隔离测试工程；
+- 从真实原理图导出 `JLCEDA` JSON 网表和 `Protel2` 文本网表；
+- 从 `JLCEDA` 网表构建 Board Contract；
+- 校验重复位号、单引脚网络等常见问题；
+- 使用真实网表样本运行自动化测试。
+- 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
+
+目前尚未实现代码生成、模型接入和 Agent 工具循环，这些属于下一阶段。
+
+## 核心链路
+
+```text
+.eprj3 工程
+  -> 嘉立创 EDA CLI
+  -> 真实网表
+  -> Board Contract
+  -> 固件生成与修改
+  -> 规则检查、编译、测试
+```
+
+## 快速验证
+
+环境要求：Node.js 22 或以上。
+
+```powershell
+node --test
+```
+
+当前测试使用
+`fixtures/board-contract/minimal-netlist.json`，它来自真实嘉立创 EDA 工程：
+两个 `Res_0603` 电阻、四个引脚、两个命名网络。
+
+从真实工程生成 Board Contract：
+
+```powershell
+node src/cli.js inspect "C:/path/to/board.eprj3" --output board.json
+```
+
+也可以直接传工程文件夹；适配层会自动定位其中的 `.eprj3` 标记文件。
+比赛演示和自动化测试还可以使用离线网表，避免每次启动 EDA：
+
+```powershell
+node src/cli.js inspect fixtures/board-contract/minimal-netlist.json
+```
+
+## Board Contract
+
+当前模型包含：
+
+- 工程来源与网表版本；
+- 元件位号、器件名、值、封装和符号；
+- 每个引脚的编号、名称、所属网络；
+- 按网络名分组的连接关系；
+- 可定位的结构化和电气诊断。
+
+生成入口：
+
+```js
+import { buildBoardContract } from "./src/board-contract.js";
+
+const contract = buildBoardContract(netlistText);
+```
+
+## 阶段性目标
+
+1. 三个可运行测试案例：完整板、冲突板、改版板；
+2. 支持一个 MCU 系列和一种 HAL；
+3. 生成代码后执行编译和主机制例；
+4. 支持至少一家模型厂商的可复现运行记录；
+5. 完成实板演示、中文验收表和演示视频。
+
+## 设计原则
+
+- 第一版对 EDA 工程只读，不改写用户设计。
+- 所有引脚和网络结论必须来自工程证据。
+- 缺少证据时停止并向用户报告，不猜测连接。
+- 生成结果必须可检查、可复现、可追溯。
+
+详细开发过程见 [DEV_LOG.md](DEV_LOG.md)。

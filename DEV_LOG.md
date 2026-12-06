@@ -1,0 +1,532 @@
+# pin2code 开发日志
+
+> 项目：板级约束驱动的嵌入式代码生成助手（嘉立创 AI 硬件工具生态赛 · AI Agent 赛道 #7）
+> 规则：**只追加，不删改**。每次开发在这里新增一节，格式固定。
+> 最后更新：2026-12-06
+
+---
+
+## 目录
+
+| # | 日期 | 标题 | 状态 |
+|---|---|---|---|
+| D01 | 2026-12-06 | 项目立项与开发环境打通 | 🟡 进行中 |
+
+---
+
+## D01 · 2026-12-06 · 项目立项与开发环境打通
+
+### 一、目标
+
+把嘉立创EDA 专业版 + CLI 跑通，能对 `.eprj3` 工程做真实读写，为后续“从工程读硬件约束 → 生成嵌入式代码”打底。
+
+### 二、环境事实（已确认，可直接引用）
+
+| 项 | 值 |
+|---|---|
+| EDA 安装路径 | `D:\EDA\lceda-pro\lceda-pro.exe` |
+| EDA 版本 | **JLCEDA Pro 4.1.126.e878aa07** |
+| 运行模式 | `HALF_OFFLINE`（半离线，赛事推荐） |
+| 内置扩展 | 仅 `eext-common`（通用扩展，全是渲染相关菜单） |
+| 工程格式 | `.eprj3` = **文件夹**，与编辑器**双向同步** |
+| 坐标单位 | **0.01 inch**（1 单位 = 10 mil = 0.254 mm） |
+| Y 轴 | eprj3 本地文件 **Y 向上**（需写 `TYAxisDirection:"up"`）；编辑器内部 Y 向下 |
+| 数据行格式 | `{"type":...,"ticket":...,"id":...}\|\|{...}`，行尾 `\|`+LF |
+
+### 三、踩过的坑（血的教训，务必别重犯）
+
+| # | 现象 | 真正原因 | 正确做法 |
+|---|---|---|---|
+| 1 | `lceda-pro --help` 没输出 | PowerShell 抓不到该程序的 stdout | **必须** `\| Out-String` 或 `Start-Process -RedirectStandardOutput` |
+| 2 | 中文全是 `鏂囨。鏍?` | PowerShell 控制台按 GBK 解码 UTF-8 输出 | 用 `\| Out-String \| Set-Content -Encoding UTF8 文件` 存盘再读 |
+| 3 | `EPERM / EISDIR` 写日志失败 | 早期在沙盒里直接跑 exe 污染了 `Documents\LCEDA-Pro\logs` 权限 | 只在**普通 PowerShell** 里跑 exe，不在沙盒跑 |
+| 4 | `<sessionId>` 报“`<` 是为将来使用保留的运算符” | 尖括号是占位符，不能照抄 | 命令里**永远填真实值**，不给尖括号 |
+| 5 | `"路径" functions ...` 报“意外的标记” | PowerShell 里引号路径前必须有 `&` | `& "路径" 参数` |
+| 6 | `createDocument` 查不到 | **我猜的 API 名，实际不存在** | **先 `doc api --search` 查，绝不猜** |
+| 7 | `invoke` 返回 `ok:true` 但操作没成功 | `ok:true` 只表示**代码跑完了**，不代表业务成功 | JS 里自己判断结果，失败就 `throw` |
+
+### 四、已确认的 API（来自本机 4.1.126 实测）
+
+```
+DMT_Project        → openProject / createProject / getProjectInfo / getCurrentProjectInfo
+                     getAllProjectsUuid / copyProject / deleteProject / moveProject
+DMT_Schematic      → createSchematic / createSchematicPage
+SCH_Document       → save
+PCB_Document       → save
+SYS_FileSystem     → getProjectsPaths / saveFile / saveFileToFileSystem
+SYS_FileManager    → getProjectFile / getProjectFileByProjectUuid / importProjectByProjectFile
+```
+
+### 五、格式层硬约束（生成原理图时必须遵守）
+
+1. **`COMPONENT` 与 `ATTR` 同生命周期**——新增元件必须同时写出它的 ATTR，删除也必须成组删。只删 COMPONENT 会留下悬空引用。
+2. **`WIRE`/`BUS` 与其成员 `LINE`、`ATTR` 同理**，必须成组。
+3. **`PART` 行只存在于 SYMBOL 文档**，SCH 文档里没有任何 PART 行。要看元件型号，得顺着 `COMPONENT` 的 `key:"Symbol"` 属性去符号文档里找。
+4. **id 不一定是 16 位十六进制**——`CANVAS`/`NG_SETTING`/`META` 是固定单例名，还有 `ie0`/`ie1` 短串、`["NET",网络名]` 键式 id。**不要拿 16 位 hex 硬校验存量数据**。
+5. **`TSchPin` 的 `rotation` 文件值 = 模型值 +180**。
+
+### 六、CLI 执行逻辑（一句话版）
+
+`lceda-pro.exe` 是**客户端本身**，每次执行都是「探测后台服务 → 有则发命令 → 自己退出」。
+所有实际功能都走 `invoke`，把一段 **async JS 函数体** 送进编辑器沙盒，代码里直接用 `eda.*`，参数从 `__CLI__.args` 取，`return` 的东西包成 `{"ok":true,"value":...}` 回传。
+
+### 七、当前进度
+
+| 阶段 | 状态 | 备注 |
+|---|---|---|
+| EDA + CLI 可用 | ✅ | open/close/session/doc/functions 全通 |
+| API 清单 | ✅ | 已确认关键类与方法 |
+| `.eprj3` 格式理解 | 🟡 | 知道单位/Y轴/PART 跨文档，细节待补 |
+| 新建工程验证 | ⬜ | 待验证 `DMT_Project.createProject` |
+| 放元件验证 | ⬜ | API 待查 |
+| 读约束卡 | ⬜ | — |
+| 生成驱动代码 | ⬜ | — |
+
+### 八、下一步
+
+1. 查 `doc api --surface` 拿完整类列表，确定“放元件”的 API
+2. 写第 0 号测试：建工程 → 放元件 → 保存 → 验证磁盘文件
+3. 把立项书写成 README 定稿
+
+### 九、决策记录
+
+- **D-01**：选题定为 AI Agent 赛道 **#7 嵌入式开发 AI 助手**（用户 2026-12-06 决定，理由是「想通过比赛积累经验」）。
+- **D-02**：日常操作使用 `open --path` 打开已有工程，**不每次新建**；新建只在测试用例隔离时用。
+- **D-03**：大段 JS 一律用 `--code-file` 传，避免 Windows 命令行 32KB 限制报 `ENAMETOOLONG`。
+- **D-04**：所有 CLI 输出统一存 `D:\deepseekData\eda_cli_logs\*.txt`（UTF-8），不靠终端回显，避免乱码和漏抓。
+
+---
+
+## D02 · 2026-12-06 · 技术底座核对与产品范围收敛
+
+### 一、本阶段目标
+
+确认 PIN2CODE 是否能通过嘉立创 EDA CLI 稳定取得“MCU、元件、引脚、网络”四类工程事实，并把产品范围收敛为可参赛、可验证的最小闭环。
+
+### 二、比赛规则核对
+
+来源：`https://oshwhub.com/activities/ai-hardware-tool-ecosystem`
+
+| 项 | 结论 |
+|---|---|
+| 赛道 | AI Agent 赛道 |
+| 报名与作品提交截止 | **2027-02-12** |
+| AI Agent 要求 | 必须接入模型，可用云端 API、Agent 宿主或本地模型 |
+| 仓库要求 | 赛事期间新建公开 GitHub 仓库，保留从立项开始的真实、连续开发记录 |
+| 复现要求 | 至少 3 个可运行测试案例，README 写安装、运行命令和预期结果 |
+| 演示要求 | 提供真实操作视频，展示输入、过程和可核验结果，并展示条件变化或异常处理 |
+| 必填话题 | `#嘉立创EDA AI生态热身赛` |
+| 模型兼容性 | 同一作品和同一组用例实测不同厂商可获兼容性加分，同厂商只计一次 |
+
+### 三、本次确认的技术事实
+
+1. 官方文档明确要求：所有命令、选项和 API 签名必须从本机版本的 `--help` / `doc` 动态查询，不能凭记忆猜测。
+2. `lceda-pro.exe` 同时承担 GUI、CLI、本地桥接服务和 MCP Server；实际功能通过 `invoke` 在编辑器会话内执行 JS。
+3. `.eprj3` 是文件夹工程，底层为增量日志文档；每条数据以 `外层一致性元数据 || 内层业务数据 |` 形式存储。
+4. 原理图数据中的 `COMPONENT`、`ATTR`、`WIRE`、`LINE` 具有成组生命周期，直接改原始日志容易破坏引用完整性。
+5. `SCH_Netlist.getNetlist` 已标记弃用，推荐改用 `SCH_ManufactureData.getNetlistFile`。
+6. 默认 `JLCEDA` 网表返回 JSON，连接关系位于 `components[].pins`，没有顶层 `nets` 字段；`Protel2` 是另一套按网络分组的文本格式，不能混用解析器。
+7. 读取网表和 `SCH_PrimitiveComponent` 前，必须先打开目标文档，并等待文档就绪。
+
+### 四、产品范围决定
+
+产品正式定位：
+
+> **PIN2CODE：板级约束驱动的嵌入式固件 Agent。**
+
+核心承诺：让原理图成为固件的事实来源，而不是让模型凭空猜引脚和外设配置。
+
+第一版只做以下闭环：
+
+```text
+.eprj3 工程
+  -> EDA CLI 读取真实工程
+  -> Board Contract（板级结构化事实）
+  -> Agent 生成/修改固件
+  -> 规则检查 + 编译 + 测试
+  -> 可追溯证据报告
+```
+
+### 五、范围裁剪
+
+- 暂不投入时间研究“放置元件”、绘制原理图或修改 EDA 源数据。
+- 第一版对 EDA 工程保持只读，避免写坏用户设计。
+- 第一版聚焦读取 MCU、外设、引脚、网络、电源和有效电平等项目，再生成固件。
+- 先支持一个 MCU 系列和一种固件框架，验证闭环后再扩展。
+
+### 六、预期测试案例
+
+| 编号 | 场景 | 验收目标 |
+|---|---|---|
+| T01 | 完整传感器样板 | 正确提取板级事实，生成代码并编译通过 |
+| T02 | 引脚冲突或网络缺失 | 准确定位问题，拒绝臆造连接 |
+| T03 | 原理图改版 | 识别受影响文件，完成增量修复并重新验证 |
+
+### 七、当前状态
+
+| 事项 | 状态 | 证据/备注 |
+|---|---|---|
+| 比赛规则核对 | ✅ | 官方活动页 |
+| 产品定位 | ✅ | 板级约束驱动的固件 Agent |
+| EDA 读取路径 | 🟡 | 已确定优先使用网表/画布 API，待真实工程实测 |
+| Board Contract 模型 | ⬜ | 下一步建立 |
+| CLI 快照命令 | ⬜ | 下一步实现 |
+| 代码生成与验证 | ⬜ | 等待读取底座通过 |
+
+### 八、下一步
+
+1. 新建或选定一个最简单的真实 `.eprj3` 测试工程。
+2. 通过 CLI 打开工程和原理图页，等待文档就绪。
+3. 分别导出 `JLCEDA` 与 `Protel2` 网表并保留原始样本。
+4. 根据真实输出确定 Board Contract 最小字段，禁止先猜格式。
+5. 为网表快照建立固定 fixture 和单元测试。
+
+### 九、新增决策
+
+- **D-05**：产品定位正式定为“板级约束驱动的嵌入式固件 Agent”，区别于通用代码聊天助手。
+- **D-06**：第一版不修改 EDA 工程，只读取工程并生成/验证固件。
+- **D-07**：优先使用官方画布/网表 API，不把直接解析 `.eprj3` 原始日志作为主路径。
+- **D-08**：`DEV_LOG.md` 作为唯一开发日志；后续进度、命令、证据、失败和决策统一追加在此文件。
+
+---
+
+## D03 · 2026-12-06 · 真实网表到 Board Contract 纵切验证
+
+### 一、本阶段目标
+
+从真实 `.eprj3` 测试工程取得元件、引脚和网络，构成第一版 Board Contract，并用自动化测试锁定实际格式。
+
+### 二、实际执行结果
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| CLI 版本 | ✅ `JLCEDA Pro 4.1.126.e878aa07` | `D:\deepseekData\eda_cli_logs\cli_help_20261206.txt` |
+| 运行模式 | ✅ `HALF_OFFLINE` | `mode_query_20261206.txt` |
+| 隐藏会话 | ✅ 已打开 | `open_headless_20261206.txt` |
+| 隔离工程 | ✅ `PIN2CODE Fixture Probe A` | `init_fixture_project_20261206.txt` |
+| 原理图图页 | ✅ `Schematic1 / P1` | 同上 |
+| 元件与引脚 | ✅ 2 个电阻、4 个引脚 | `build_minimal_fixture_20261206.txt` |
+| 网络导出 | ✅ 2 个网络，每种网表均正确 | 同上 |
+| Board Contract 测试 | ✅ 4/4 通过 | `node --test` |
+
+真实测试工程路径：
+
+```text
+C:\Users\32954\Documents\LCEDA-Pro\projects\PIN2CODE Fixture Probe A
+```
+
+测试工程中的连接关系：
+
+| 网络 | 连接引脚 |
+|---|---|
+| `PIN2CODE_NET_A` | `R1-1`, `R2-1` |
+| `PIN2CODE_NET_B` | `R1-2`, `R2-2` |
+
+### 三、已确认的真实数据路径
+
+1. `DMT_Project.createProject` 可以返回工程 UUID，但新工程初始状态为 `notLoaded`，此时直接 `waitForReady` 会失败。
+2. 正确流程是先对返回的工程 UUID 调用 `DMT_Project.openProject`，再调用 `DMT_Project.waitForReady(projectUuid, timeoutMs)`。
+3. 新工程创建后还需要显式创建原理图；`DMT_Schematic.createSchematic()` 会自动生成 `P1` 图页。
+4. 读取网表前必须 `openDocument(page.uuid)`，再等待 `waitForDocumentReady(tabId, timeoutMs)`。
+5. `SCH_ManufactureData.getNetlistFile(name, "JLCEDA")` 返回 `File`，可通过 `await file.text()` 直接取得 JSON。
+6. `Protel2` 网表可用于独立交叉核对网络分组。
+
+### 四、真实 JLCEDA 网表结构
+
+已确认核心结构：
+
+```text
+root
+  version
+  projectId
+  components
+    <Unique ID>
+      props
+        Unique ID
+        Designator
+        DeviceName
+        Value
+        FootprintName
+        Symbol
+      pinInfoMap
+        <引脚号>
+          name
+          number
+          net
+          pinClass
+```
+
+`components` 的连接关系位于每个元件的 `pinInfoMap`，不是顶层 `nets` 数组。
+
+### 五、第一版 Board Contract
+
+实现文件：
+
+```text
+src/board-contract.js
+```
+
+输出包含：
+
+- `source`：网表格式、版本、工程 ID；
+- `components`：元件身份、型号、值、封装、符号及引脚；
+- `nets`：按网络分组的全部连接引脚；
+- `diagnostics`：缺位号、重复位号、单引脚网络等问题；
+- `stats`：元件、引脚、已连接引脚、网络和诊断计数。
+
+固定真实样本：
+
+```text
+fixtures/board-contract/minimal-netlist.json
+```
+
+### 六、自动化测试
+
+测试文件：
+
+```text
+tests/board-contract.test.js
+```
+
+执行命令：
+
+```powershell
+node --test
+```
+
+结果：
+
+```text
+tests 4
+pass 4
+fail 0
+```
+
+覆盖场景：
+
+1. 从真实双电阻网表构建元件、引脚和网络；
+2. 非法 JSON 返回稳定错误码 `INVALID_JSON`；
+3. 重复位号产生可定位错误；
+4. 单引脚网络产生警告。
+
+### 七、环境问题记录
+
+1. 当前 PowerShell 执行策略禁止直接运行 `npm.ps1`，但 `npm.cmd` 和 `node` 可用。
+2. 通过当前 PowerShell 调用 CLI 的 `--args`，JSON 参数被错误解析为 `INVALID_ARGS`。
+3. 诊断阶段改为把固定参数写入 `--code-file`，已成功完成创建和导出。正式 CLI 封装必须解决参数编码问题并增加集成测试。
+4. 第一次创建命令留下了一个空壳工程 `PIN2CODE Basic Fixture`。该工程未用于后续验证，暂不删除，等待明确清理决定。
+
+### 八、当前状态
+
+| 事项 | 状态 |
+|---|---|
+| 真实工程读取 | ✅ |
+| 元件/引脚/网络导出 | ✅ |
+| Board Contract 模型 | ✅ 第一版 |
+| 真实网表 fixture | ✅ |
+| 自动化单测 | ✅ 4/4 |
+| `inspect` 产品命令 | ⬜ |
+| 代码生成 | ⬜ |
+| AI Agent 工具循环 | ⬜ |
+
+### 九、下一步
+
+1. 增加 `pin2code inspect` 产品命令，输入网表文件并输出 Board Contract JSON。
+2. 为 CLI 参数编码和错误信封建立集成测试。
+3. 建立一个含 MCU、I²C 传感器和按键的真实测试工程。
+4. 根据第二份真实工程补齐外设推断和证据字段。
+
+### 十、新增决策
+
+- **D-09**：`JLCEDA` JSON 网表作为 Board Contract 的主数据源，`Protel2` 仅作交叉验证。
+- **D-10**：真实网表原始样本必须进入 fixture；没有 fixture 的解析规则不得进入产品路径。
+- **D-11**：EDA 读取脚本固定输出到 `D:\deepseekData\eda_cli_logs\`，项目 fixture 只保存脱敏后的稳定样本。
+
+### 十一、收尾记录
+
+- 本次创建的隐藏 EDA 会话 `53cc0557-3788-46ed-91d6-fc4eb43d92e4` 已使用 `session close --destroy true` 正常关闭，未遗留后台窗口。
+- 当前机器未安装或未把 Git 加入 `PATH`，因此尚未初始化本地仓库；安装 Git 后再建立比赛要求的连续提交记录。
+- 推进工作暂时只记录在本文件，不提前创建远程 GitHub 仓库。
+
+### 十二、项目与文件位置约定
+
+- **D-12**：今后尽量把所有工程建在 D 盘，优先集中到 `D:\deepseekData\`；`D:\GPTData` 仅在比赛交付物、临时分析或当前协作工作区需要时使用。
+
+---
+
+## D04 · 2026-12-06 · `pin2code inspect` 端到端命令
+
+### 一、本阶段目标
+
+把 D03 的解析能力包装成第一个真实产品命令。用户应能直接传入 `.eprj3`
+工程或离线网表文件，获得可审阅的 Board Contract。
+
+### 二、已完成实现
+
+| 能力 | 状态 | 实现位置 |
+|---|---|---|
+| CLI 入口与帮助 | ✅ | `src/cli.js` |
+| 离线网表解析 | ✅ | `pin2code inspect <netlist-file>` |
+| 真实工程读取 | ✅ | `pin2code inspect <project-dir>` |
+| 自动启动隐藏 EDA 会话 | ✅ | `src/eda-client.js` |
+| 自动定位 `.eprj3` 标记文件 | ✅ | `src/eda-client.js` |
+| 等待工程与图页就绪 | ✅ | `src/eda-client.js` |
+| 自动关闭并销毁会话 | ✅ | `finally` 清理路径 |
+| JSON 文件输出 | ✅ | `--output <file>` |
+| Board Contract 上下文 | ✅ | 工程路径、原理图名、图页名 |
+
+### 三、命令示例
+
+直接读取真实工程：
+
+```powershell
+node src/cli.js inspect `
+  "C:/Users/32954/Documents/LCEDA-Pro/projects/PIN2CODE Fixture Probe A" `
+  --schematic Schematic1 `
+  --page P1 `
+  --output artifacts/board-contract/fixture-a.json
+```
+
+读取离线网表：
+
+```powershell
+node src/cli.js inspect fixtures/board-contract/minimal-netlist.json
+```
+
+### 四、端到端验收结果
+
+实际输出：
+
+```text
+Board Contract written to D:\deepseekData\pin2code\artifacts\board-contract\fixture-a.json
+2 components, 2 nets, 0 errors
+```
+
+Board Contract 成功记录：
+
+| 项 | 值 |
+|---|---|
+| 元件 | `R1`, `R2` |
+| 器件 | `Res_0603` |
+| 引脚 | 4 个 |
+| 已连接引脚 | 4 个 |
+| 网络 | `PIN2CODE_NET_A`, `PIN2CODE_NET_B` |
+| 错误 | 0 |
+| 警告 | 0 |
+| 原理图 / 图页 | `Schematic1 / P1` |
+
+产物：
+
+```text
+artifacts/board-contract/fixture-a.json
+```
+
+执行后查询会话状态，没有运行中的隐藏会话；已关闭的历史条目正常保留。
+
+### 五、端到端过程中发现并修复的问题
+
+1. **目录不能直接传给 `open --path`**
+   - 实际 CLI 要求传工程内的 `<工程名>.eprj3` 标记文件。
+   - 产品层现在允许用户传工程目录，并自动寻找唯一 `.eprj3` 文件。
+
+2. **`open --path` 返回会话后工程尚未激活**
+   - 立即读取 `getCurrentProjectInfo()` 会得到空值。
+   - 读取脚本现在轮询当前工程，随后调用 `waitForReady(projectUuid, timeoutMs)`。
+
+3. **隐藏会话必须回收**
+   - `captureNetlistFromProject` 在 `finally` 中执行
+     `session close --destroy true`，异常时同样清理。
+
+### 六、自动化测试
+
+```powershell
+node --test
+```
+
+结果：
+
+```text
+tests 9
+pass 9
+fail 0
+```
+
+新增覆盖：
+
+- CLI 从离线网表输出 Board Contract；
+- CLI 将紧凑 JSON 写入指定文件；
+- 缺少输入时返回稳定 `INVALID_ARGS`；
+- 自动生成 EDA 提取脚本；
+- 从工程目录定位唯一 `.eprj3` 标记文件。
+
+### 七、当前状态
+
+| 事项 | 状态 |
+|---|---|
+| `inspect` 产品命令 | ✅ |
+| 真实 `.eprj3` 端到端读取 | ✅ |
+| Board Contract 文件输出 | ✅ |
+| 自动化测试 | ✅ 9/9 |
+| MCU / I²C 外设识别 | ⬜ 下一步 |
+| 固件代码生成 | ⬜ |
+| AI Agent 工具循环 | ⬜ |
+
+### 八、下一步
+
+1. 创建含 MCU、I²C 传感器、按键、LED 和电源网络的第二块真实测试板。
+2. 扩展 Board Contract，识别 I²C、UART、电源、复位、按键和 LED 等外设角色。
+3. 为每个推断增加证据字段，区分“工程明确声明”与“规则推断”。
+4. 输出人类可读的 `inspect` 摘要。
+5. 完成后再进入固件代码生成。
+
+### 九、新增决策
+
+- **D-13**：`inspect` 同时支持 `.eprj3` 与离线 JLCEDA 网表，真实工程是主路径，离线网表用于稳定测试。
+- **D-14**：CLI 对外允许传工程目录；`.eprj3` 标记文件解析封装在 EDA 适配层，不暴露给用户。
+- **D-15**：每次自动启动 EDA 会话都必须在 `finally` 中销毁，禁止遗留后台窗口。
+- **D-16**：Board Contract 中的每个外设推断后续都必须携带证据来源；没有证据时只能作为低置信度建议。
+
+---
+
+## D05 · 2026-12-06 · 正式报名立项完成
+
+### 一、里程碑
+
+用户已于 **2026-12-06** 完成嘉立创 AI 硬件工具生态热身赛报名立项，参赛赛道为 **AI Agent 赛道**。
+
+### 二、立项后的项目边界
+
+项目名称：**PIN2CODE**
+
+核心定位：板级约束驱动的嵌入式固件 Agent。
+
+首个开发阶段聚焦：
+
+1. 从真实 `.eprj3` 工程读取板级事实；
+2. 生成带证据来源的 Board Contract；
+3. 根据开发目标生成和修改嵌入式代码；
+4. 通过规则检查、编译和测试完成闭环；
+5. 支持原理图改版后的增量修复。
+
+### 三、状态变化
+
+| 事项 | 立项前 | 当前 |
+|---|---|---|
+| 比赛报名 | ⬜ | ✅ 已完成 |
+| 赛道 | 计划 AI Agent | ✅ AI Agent |
+| 项目方向 | 探索中 | ✅ 已冻结 |
+| 技术底座 | 验证中 | ✅ 真实工程读取跑通 |
+| 公开开发仓库 | ⬜ | 下一步优先完成 |
+
+### 四、下一步优先级
+
+1. 安装并配置 Git，将项目建立为公开 GitHub 仓库。
+2. 把当前开发记录和源码分成清晰的初始提交，保持真实性。
+3. 建立含 MCU、I²C 传感器、按键和 LED 的第二块真实测试板。
+4. 扩展 Board Contract 的外设角色和证据字段。
+5. 开始第一版固件代码生成闭环。
+
+### 五、决策
+
+- **D-17**：2026-12-06 正式立项完成，后续以 AI Agent 赛道要求组织交付。
+- **D-18**：立项后优先补齐公开仓库和连续提交记录，不再把报名事务与开发混在一起。
