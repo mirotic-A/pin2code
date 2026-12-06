@@ -1,0 +1,128 @@
+{
+  "version": "2.0.0",
+  "projectId": "pin2code-fixture",
+  "components": {
+    "gge1": {
+      "props": {
+        "Unique ID": "gge1",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Designator": "R1",
+        "Device": "9ffa972bfe69ec83",
+        "Footprint": "c7057563db5de7a1",
+        "PCB Layer": "Default",
+        "Symbol": "f00960c5adc30523",
+        "Supplier Footprint": "0603",
+        "Value": "10K",
+        "Name": "={Value}",
+        "Description": "",
+        "DeviceName": "Res_0603",
+        "FootprintName": "R0603"
+      },
+      "altLibs": {
+        "devices": [],
+        "footprints": []
+      },
+      "pinInfoMap": {
+        "1": {
+          "name": "1",
+          "number": "1",
+          "net": "PIN2CODE_NET_A",
+          "pinClass": "",
+          "pinDifferentialPairClass": "",
+          "props": {
+            "Pin Number": "1"
+          }
+        },
+        "2": {
+          "name": "2",
+          "number": "2",
+          "net": "PIN2CODE_NET_B",
+          "pinClass": "",
+          "pinDifferentialPairClass": "",
+          "props": {
+            "Pin Number": "2"
+          }
+        }
+      }
+    },
+    "gge2": {
+      "props": {
+        "Unique ID": "gge2",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Designator": "R2",
+        "Device": "9ffa972bfe69ec83",
+        "Footprint": "c7057563db5de7a1",
+        "PCB Layer": "Default",
+        "Symbol": "f00960c5adc30523",
+        "Supplier Footprint": "0603",
+        "Value": "10K",
+        "Name": "={Value}",
+        "Description": "",
+        "DeviceName": "Res_0603",
+        "FootprintName": "R0603"
+      },
+      "altLibs": {
+        "devices": [],
+        "footprints": []
+      },
+      "pinInfoMap": {
+        "1": {
+          "name": "1",
+          "number": "1",
+          "net": "PIN2CODE_NET_A",
+          "pinClass": "",
+          "pinDifferentialPairClass": "",
+          "props": {
+            "Pin Number": "1"
+          }
+        },
+        "2": {
+          "name": "2",
+          "number": "2",
+          "net": "PIN2CODE_NET_B",
+          "pinClass": "",
+          "pinDifferentialPairClass": "",
+          "props": {
+            "Pin Number": "2"
+          }
+        }
+      }
+    }
+  },
+  "designRule": {
+    "trackPhysics": {
+      "copperThickness1oz": {
+        "name": "copperThickness1oz",
+        "isDefault": true,
+        "unit": "mm",
+        "strokeValue": {
+          "common": {
+            "min": 0.127,
+            "max": 2.54,
+            "default": 0.254
+          }
+        }
+      }
+    },
+    "netRule": {
+      "PIN2CODE_NET_B": {
+        "net": "PIN2CODE_NET_B",
+        "ruleMap": {
+          "TrackPhysics": ""
+        }
+      },
+      "PIN2CODE_NET_A": {
+        "net": "PIN2CODE_NET_A",
+        "ruleMap": {
+          "TrackPhysics": ""
+        }
+      }
+    }
+  },
+  "differentialPair": {},
+  "netClass": {},
+  "equalLengthNetGroup": {},
+  "differentialPairGroups": {}
+}
