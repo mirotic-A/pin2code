@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 
 import { readFile, stat, writeFile, mkdir } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { buildBoardContract } from "./board-contract.js";
 import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
+import { generateStm32HalBoardHeader } from "./generators/stm32-hal.js";
 
 const USAGE = `PIN2CODE 0.1.0
 
 Usage:
   pin2code inspect <project-dir | netlist-file> [options]
+  pin2code generate <project-dir | netlist-file | contract-json> [options]
   pin2code --help
   pin2code --version
 
 Commands:
   inspect   Read a JLCEDA netlist and print a Board Contract as JSON.
+  generate  Generate firmware source files from board facts.
 
 Options for inspect:
   --schematic <name>   Select a schematic when inspecting an .eprj3 project.
@@ -24,9 +27,16 @@ Options for inspect:
   --compact            Print compact JSON instead of formatted JSON.
   --summary            Print a human-readable board summary.
 
+Options for generate:
+  --target <name>      Generator target. Currently: stm32-hal.
+  --output-dir <dir>   Required output directory for generated files.
+  --schematic <name>   Select a schematic when reading an .eprj3 project.
+  --page <name>        Select a schematic page.
+
 Examples:
   pin2code inspect fixtures/board-contract/minimal-netlist.json
   pin2code inspect "C:/boards/example.eprj3" --page P1 --output board.json
+  pin2code generate board-contract.json --target stm32-hal --output-dir generated
 `;
 
 function failUsage(message) {
@@ -126,6 +136,35 @@ async function loadInspection(input, options) {
   };
 }
 
+async function loadBoardContract(input, options) {
+  const absoluteInput = resolve(input);
+  const info = await pathInfo(absoluteInput);
+
+  if (info.isDirectory() || absoluteInput.toLowerCase().endsWith(".eprj3")) {
+    return (await loadInspection(absoluteInput, options)).contract;
+  }
+
+  const content = await readFile(absoluteInput, "utf8");
+  try {
+    const parsed = JSON.parse(content);
+    if (
+      parsed?.schemaVersion === "0.1" &&
+      Array.isArray(parsed.components) &&
+      Array.isArray(parsed.nets)
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Raw netlist parsing below provides the useful error.
+  }
+
+  return buildBoardContract(content, {
+    projectPath: absoluteInput,
+    schematicName: options.schematicName,
+    pageName: options.pageName,
+  });
+}
+
 async function inspect(args) {
   const options = parseInspectArgs(args);
   if (options.help) {
@@ -172,6 +211,87 @@ async function inspect(args) {
   process.stdout.write(`${json}\n`);
 }
 
+function parseGenerateArgs(args) {
+  const options = {
+    input: null,
+    outputDir: null,
+    target: "stm32-hal",
+    schematicName: null,
+    pageName: null,
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--help" || argument === "-h") {
+      options.help = true;
+      continue;
+    }
+    if (
+      argument === "--target" ||
+      argument === "--output-dir" ||
+      argument === "--schematic" ||
+      argument === "--page"
+    ) {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) {
+        failUsage(`${argument} requires a value`);
+      }
+      index += 1;
+      if (argument === "--target") options.target = value;
+      if (argument === "--output-dir") options.outputDir = value;
+      if (argument === "--schematic") options.schematicName = value;
+      if (argument === "--page") options.pageName = value;
+      continue;
+    }
+    if (argument.startsWith("-")) {
+      failUsage(`Unknown option: ${argument}`);
+    }
+    if (options.input) {
+      failUsage(`Unexpected argument: ${argument}`);
+    }
+    options.input = argument;
+  }
+
+  return options;
+}
+
+async function generate(args) {
+  const options = parseGenerateArgs(args);
+  if (options.help) {
+    process.stdout.write(USAGE);
+    return;
+  }
+  if (!options.input) {
+    failUsage("generate requires a board contract or source project");
+  }
+  if (!options.outputDir) {
+    failUsage("generate requires --output-dir");
+  }
+  if (options.target !== "stm32-hal") {
+    failUsage(`Unsupported generation target: ${options.target}`);
+  }
+
+  const contract = await loadBoardContract(options.input, options);
+  const result = generateStm32HalBoardHeader(contract);
+  const outputDirectory = resolve(options.outputDir);
+  await mkdir(outputDirectory, { recursive: true });
+  await writeFile(
+    join(outputDirectory, "pin2code_board.h"),
+    result.content,
+    "utf8",
+  );
+  await writeFile(
+    join(outputDirectory, "pin2code_generation.json"),
+    `${JSON.stringify(result.report, null, 2)}\n`,
+    "utf8",
+  );
+  process.stdout.write(
+    `Generated STM32 HAL board header in ${outputDirectory}\n` +
+      `${result.report.generated.i2cBusCount} I2C buses, ` +
+      `${result.report.generated.gpioSignalCount} GPIO signals\n`,
+  );
+}
+
 async function main(argv) {
   const [command, ...args] = argv;
 
@@ -185,6 +305,10 @@ async function main(argv) {
   }
   if (command === "inspect") {
     await inspect(args);
+    return;
+  }
+  if (command === "generate") {
+    await generate(args);
     return;
   }
 

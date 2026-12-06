@@ -25,6 +25,7 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 - 推断 MCU、传感器、显示屏、LED、按键和基础无源器件角色；
 - 识别 I²C 总线的 SCL/SDA、MCU 引脚、端点、地址和证据；
 - 识别按键/LED GPIO、有效电平及 3V3/GND 电源轨；
+- 从 Board Contract 生成 STM32 HAL 板级头文件；
 - 使用真实网表样本运行自动化测试。
 - 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
 - 建立公开 GitHub 仓库和连续开发提交。
@@ -74,6 +75,26 @@ node src/cli.js inspect `
   fixtures/board-contract/mcu-sensor-netlist.json `
   --summary
 ```
+
+生成 STM32 HAL 板级头文件：
+
+```powershell
+node src/cli.js generate `
+  artifacts/board-contract/mcu-sensor-contract.json `
+  --target stm32-hal `
+  --output-dir generated/stm32-hal
+```
+
+当前生成内容包括：
+
+- MCU 型号与位号宏；
+- I²C SCL/SDA 端口、引脚、网络和设备地址；
+- 按键、LED 的端口、引脚和有效电平；
+- 按键读取与 LED 控制的内联 HAL 函数；
+- 机器可读的生成报告。
+
+第一版不会猜测 I²C 复用功能编号、时钟树或外设句柄，因此暂不生成完整的
+`I2C_HandleTypeDef` 初始化代码。
 
 ## Board Contract
 

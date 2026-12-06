@@ -1021,3 +1021,126 @@ fail 0
 ### 五、新增决策
 
 - **D-33**：`inspect` 的 JSON 作为机器接口，`--summary` 作为演示和人工审核接口。
+
+---
+
+## D13 · 2026-12-06 · 第一版 STM32 HAL 代码生成
+
+### 一、本阶段目标
+
+从稳定 Board Contract 生成第一份能进入嵌入式工程的 C 头文件，同时避免猜测
+时钟树、外设句柄和复用编号。
+
+### 二、新增命令
+
+```powershell
+node src/cli.js generate `
+  artifacts/board-contract/mcu-sensor-contract.json `
+  --target stm32-hal `
+  --output-dir artifacts/generated/stm32-hal
+```
+
+实际输出：
+
+```text
+Generated STM32 HAL board header in artifacts\generated\stm32-hal
+1 I2C buses, 2 GPIO signals
+```
+
+### 三、生成产物
+
+```text
+artifacts/generated/stm32-hal/pin2code_board.h
+artifacts/generated/stm32-hal/pin2code_generation.json
+```
+
+头文件包含：
+
+```c
+#define BOARD_MCU_DEVICE "STM32G030F6P6"
+
+#define BOARD_I2C_1_SCL_PORT GPIOB
+#define BOARD_I2C_1_SCL_PIN GPIO_PIN_6
+#define BOARD_I2C_1_SDA_PORT GPIOB
+#define BOARD_I2C_1_SDA_PIN GPIO_PIN_7
+
+#define BOARD_I2C_1_U2_I2C_7BIT_ADDRESS 0x76U
+#define BOARD_I2C_1_U3_I2C_7BIT_ADDRESS 0x3CU
+
+#define BOARD_BUTTON_SW1_PORT GPIOA
+#define BOARD_BUTTON_SW1_PIN GPIO_PIN_0
+#define BOARD_BUTTON_SW1_ACTIVE_LOW 1
+
+#define BOARD_LED_D1_PORT GPIOA
+#define BOARD_LED_D1_PIN GPIO_PIN_1
+#define BOARD_LED_D1_ACTIVE_LOW 0
+```
+
+同时生成两个安全的内联操作：
+
+```c
+BOARD_BUTTON_SW1_IsPressed();
+BOARD_LED_D1_SetActive(true);
+```
+
+### 四、拒绝生成的场景
+
+| 场景 | 错误码 |
+|---|---|
+| 缺少有效电平 | `ACTIVE_LEVEL_REQUIRED` |
+| 非 STM32 MCU | `UNSUPPORTED_MCU` |
+| MCU 不唯一 | `MCU_SELECTION_REQUIRED` |
+| MCU 引脚不唯一 | `AMBIGUOUS_MCU_PIN` |
+| GPIO 引脚格式非法 | `INVALID_STM32_PIN` |
+| I²C 地址非法 | `INVALID_I2C_ADDRESS` |
+
+### 五、编译验证
+
+使用本机 `gcc 15.2.0` 和 HAL 桩头文件对生成结果执行：
+
+```text
+gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only
+```
+
+结果通过，没有 C 语法错误。
+
+### 六、自动化测试
+
+```text
+tests 21
+pass 21
+fail 0
+```
+
+新增覆盖：
+
+- STM32 HAL 引脚和地址宏；
+- 按键/LED 内联访问函数；
+- 缺失有效电平时拒绝生成；
+- 非 STM32 目标拒绝生成；
+- CLI 生成文件；
+- GCC 语法检查。
+
+### 七、当前边界
+
+第一版只生成板级头文件，不生成：
+
+- `I2C_HandleTypeDef`；
+- GPIO 复用功能编号；
+- 时钟树；
+- HAL 外设初始化 `.c`；
+- BME280/OLED 驱动。
+
+这些内容需要经过 MCU 芯片能力和时钟配置验证，禁止依据常见默认值猜测。
+
+### 八、下一步
+
+1. 引入显式 MCU 能力 profile，描述引脚复用和可用外设。
+2. 生成 GPIO/I²C 初始化代码。
+3. 生成 BME280 和 SSD1306 驱动骨架。
+4. 建立目标工程编译验证。
+
+### 九、新增决策
+
+- **D-34**：第一版代码生成先输出可审阅的板级头文件，不生成未经验证的外设初始化。
+- **D-35**：代码生成遇到缺失或歧义信息时必须失败，不允许静默降级为猜测。

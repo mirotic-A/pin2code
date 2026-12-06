@@ -104,3 +104,43 @@ test("inspect prints a human-readable board summary", async () => {
   assert.match(result.stdout, /D1 led -> U1\.PA1/);
   assert.match(result.stdout, /3V3: positive 3\.3V/);
 });
+
+test("generate writes an STM32 HAL board header", async () => {
+  const semanticFixture = join(
+    projectDirectory,
+    "fixtures",
+    "board-contract",
+    "mcu-sensor-netlist.json",
+  );
+  const outputDirectory = await mkdtemp(
+    join(tmpdir(), "pin2code-generate-test-"),
+  );
+
+  try {
+    const result = await runCli([
+      "generate",
+      semanticFixture,
+      "--target",
+      "stm32-hal",
+      "--output-dir",
+      outputDirectory,
+    ]);
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /Generated STM32 HAL board header/);
+    const header = await readFile(
+      join(outputDirectory, "pin2code_board.h"),
+      "utf8",
+    );
+    assert.match(header, /BOARD_MCU_DEVICE "STM32G030F6P6"/);
+    const report = JSON.parse(
+      await readFile(
+        join(outputDirectory, "pin2code_generation.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(report.generator, "stm32-hal-board-header");
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
+  }
+});

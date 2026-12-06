@@ -9,7 +9,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "inspect": "node src/cli.js inspect"
+    "inspect": "node src/cli.js inspect",
+    "generate": "node src/cli.js generate"
   },
   "engines": {
     "node": ">=22"
