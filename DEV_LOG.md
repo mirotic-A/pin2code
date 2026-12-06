@@ -585,3 +585,82 @@ git version 2.56.0.windows.2
 - **D-19**：优先使用机器上已有的 Git，不额外下载安装重复工具。
 - **D-20**：本地提交按功能拆分，禁止把全部成品压在单个提交中。
 - **D-21**：Git 作者身份在远程推送前可调整为用户本人的 GitHub 身份。
+
+---
+
+## D07 · 2026-12-06 · GitHub 远程仓库与作者身份绑定
+
+### 一、远程仓库
+
+用户已创建公开 GitHub 仓库：
+
+```text
+https://github.com/mirotic-A/pin2code.git
+```
+
+Git 作者身份已设置为：
+
+```text
+Name:  mirotic-A
+Email: 251731622+mirotic-A@users.noreply.github.com
+```
+
+### 二、正式工作目录调整
+
+由于 `D:\deepseekData` 在当前 Codex 环境中只有读取权限，Git 无法修改仓库元数据。
+完整工程和 `.git` 已复制到同样是 D 盘的可写目录：
+
+```text
+D:\GPTData\pin2code
+```
+
+原目录 `D:\deepseekData\pin2code` 暂时保留作为备份，不再作为正式开发目录。
+
+### 三、提交作者重写
+
+现有 5 个提交已全部改为用户提供的 GitHub 作者身份，并保留原提交内容和时间：
+
+| 新提交 | 内容 |
+|---|---|
+| `c57fcc0` | `docs: establish PIN2CODE project charter` |
+| `2e0b363` | `feat: build board contract from JLCEDA netlist` |
+| `881ce5d` | `feat: add real project inspect command` |
+| `04676e6` | `test: preserve EDA fixture discovery workflow` |
+| `d12281a` | `docs: record local repository bootstrap` |
+
+远程 `origin` 已配置：
+
+```text
+fetch: https://github.com/mirotic-A/pin2code.git
+push:  https://github.com/mirotic-A/pin2code.git
+```
+
+### 四、当前阻塞
+
+Codex 环境禁止外部网络连接，无法执行 GitHub 连通性检查和 `git push`。
+推送必须在普通 PowerShell 中由用户发起，并完成 GitHub 浏览器登录或双重验证。
+
+### 五、用户本地推送命令
+
+```powershell
+$git = "D:\deepseek\dsh\dsh-ops\bash-ipc\bd399a72a2bc84f5e73aa477\bin\git.exe"
+Set-Location "D:\GPTData\pin2code"
+& $git status
+& $git push -u origin main
+```
+
+首次推送可能自动打开浏览器，要求登录 GitHub。该登录必须由账号本人完成。
+
+### 六、推送后要核验的内容
+
+1. 仓库首页显示默认分支 `main`。
+2. 提交列表中有上述 5 个提交。
+3. 提交作者显示为 `mirotic-A`。
+4. `README.md`、`DEV_LOG.md`、`src`、`tests` 和 fixtures 均可访问。
+5. 仓库仍为 Public。
+
+### 七、新增决策
+
+- **D-22**：正式开发目录改为 `D:\GPTData\pin2code`，原 `D:\deepseekData\pin2code` 仅作备份。
+- **D-23**：GitHub 提交身份使用用户提供的 noreply 邮箱，不暴露真实邮箱。
+- **D-24**：远程推送由用户完成时，必须保留现有提交历史，不得使用网页上传覆盖为单个首次提交。
