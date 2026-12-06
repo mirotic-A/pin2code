@@ -530,3 +530,58 @@ fail 0
 
 - **D-17**：2026-12-06 正式立项完成，后续以 AI Agent 赛道要求组织交付。
 - **D-18**：立项后优先补齐公开仓库和连续提交记录，不再把报名事务与开发混在一起。
+
+---
+
+## D06 · 2026-12-06 · 本地 Git 开发历史建立
+
+### 一、工具情况
+
+系统 PATH 中没有 Git，也没有 GitHub CLI，但已找到 DeepSeek Harness 自带的可用 Git：
+
+```text
+D:\deepseek\dsh\dsh-ops\bash-ipc\bd399a72a2bc84f5e73aa477\bin\git.exe
+```
+
+版本：
+
+```text
+git version 2.56.0.windows.2
+```
+
+无需额外下载安装即可维护本地提交。
+
+### 二、仓库初始化
+
+- 分支：`main`
+- Git 身份：项目级中性身份 `PIN2CODE`
+- 提交邮箱：`pin2code@users.noreply.github.com`
+- 远程仓库：尚未创建
+- 当前工作区：干净
+
+### 三、初始提交历史
+
+| 提交 | 内容 |
+|---|---|
+| `62cdcbb` | `docs: establish PIN2CODE project charter` |
+| `aa7318b` | `feat: build board contract from JLCEDA netlist` |
+| `ae920f1` | `feat: add real project inspect command` |
+| `5b08330` | `test: preserve EDA fixture discovery workflow` |
+
+提交内容按文档、解析器、产品命令和 EDA 验证脚本拆分，能够体现真实开发过程。
+
+### 四、当前阻塞
+
+尚未获得公开 GitHub 仓库 URL 和账号授权，因此不能创建远程仓库或推送。
+
+下一步需要：
+
+1. 在本人 GitHub 账号创建公开空仓库；
+2. 将仓库 URL 提供给项目；
+3. 如希望提交归属个人账号，在首次推送前提供 GitHub 用户名或 noreply 邮箱。
+
+### 五、新增决策
+
+- **D-19**：优先使用机器上已有的 Git，不额外下载安装重复工具。
+- **D-20**：本地提交按功能拆分，禁止把全部成品压在单个提交中。
+- **D-21**：Git 作者身份在远程推送前可调整为用户本人的 GitHub 身份。
