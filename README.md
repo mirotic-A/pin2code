@@ -91,9 +91,16 @@ node src/cli.js generate `
 - I²C SCL/SDA 端口、引脚、网络和设备地址；
 - 按键、LED 的端口、引脚和有效电平；
 - 按键读取与 LED 控制的内联 HAL 函数；
+- GPIO 端口时钟、I²C 复用引脚、按键上/下拉和 LED 初态初始化；
 - 机器可读的生成报告。
 
-第一版不会猜测 I²C 复用功能编号、时钟树或外设句柄，因此暂不生成完整的
+复用功能来自显式的 MCU 能力 profile：
+
+```text
+profiles/devices/stm32g030f6p6.json
+```
+
+第一版不会猜测 I²C 时序、时钟树或外设句柄，因此暂不生成完整的
 `I2C_HandleTypeDef` 初始化代码。
 
 ## Board Contract

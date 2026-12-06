@@ -243,6 +243,9 @@ function inferI2cBuses(components, nets, componentsById, diagnostics) {
     const sclNet = netsByName.get(group.sclNet);
     const sdaNet = netsByName.get(group.sdaNet);
     if (!sclNet || !sdaNet) continue;
+    const controllerMatch =
+      `${group.sclNet} ${group.sdaNet}`.match(/\bI2C\d+/i) ??
+      null;
 
     const sclMcuPins = findMcuPins(sclNet, componentsById);
     const sdaMcuPins = findMcuPins(sdaNet, componentsById);
@@ -258,6 +261,7 @@ function inferI2cBuses(components, nets, componentsById, diagnostics) {
     buses.push({
       id: `i2c:${group.sclNet}:${group.sdaNet}`,
       kind: "i2c",
+      controller: controllerMatch?.[0].toUpperCase() ?? null,
       scl: {
         net: group.sclNet,
         mcuPins: sclMcuPins,

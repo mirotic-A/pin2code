@@ -127,19 +127,26 @@ test("generate writes an STM32 HAL board header", async () => {
     ]);
 
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.match(result.stdout, /Generated STM32 HAL board header/);
+    assert.match(result.stdout, /Generated STM32 HAL board sources/);
     const header = await readFile(
       join(outputDirectory, "pin2code_board.h"),
       "utf8",
     );
     assert.match(header, /BOARD_MCU_DEVICE "STM32G030F6P6"/);
+    const implementation = await readFile(
+      join(outputDirectory, "pin2code_board.c"),
+      "utf8",
+    );
+    assert.match(implementation, /PIN2CODE_Board_Init/);
     const report = JSON.parse(
       await readFile(
         join(outputDirectory, "pin2code_generation.json"),
         "utf8",
       ),
     );
-    assert.equal(report.generator, "stm32-hal-board-header");
+    assert.equal(report.target, "stm32-hal");
+    assert.equal(report.header.generator, "stm32-hal-board-header");
+    assert.equal(report.boardInit.generator, "stm32-hal-board-init");
   } finally {
     await rm(outputDirectory, { recursive: true, force: true });
   }

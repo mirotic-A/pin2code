@@ -43,6 +43,7 @@ test("infers one complete I2C bus with MCU pins and declared addresses", async (
 
   assert.ok(bus);
   assert.equal(bus.confidence, "high");
+  assert.equal(bus.controller, "I2C1");
   assert.equal(bus.scl.net, "I2C1_SCL");
   assert.equal(bus.sda.net, "I2C1_SDA");
   assert.equal(bus.scl.mcuPins[0].pinName, "PB6");

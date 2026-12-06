@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "device": "STM32G030F6P6",
+  "description": "STM32G030F6P6 pin capability profile for the PIN2CODE validation fixture",
+  "controllers": {
+    "I2C1": {
+      "clockMacro": "__HAL_RCC_I2C1_CLK_ENABLE",
+      "pins": {
+        "SCL": {
+          "pin": "PB6",
+          "alternateFunction": 6,
+          "alternateFunctionMacro": "GPIO_AF6_I2C1"
+        },
+        "SDA": {
+          "pin": "PB7",
+          "alternateFunction": 6,
+          "alternateFunctionMacro": "GPIO_AF6_I2C1"
+        }
+      }
+    }
+  }
+}

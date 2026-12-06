@@ -9,15 +9,24 @@ import { buildBoardContract } from "../src/board-contract.js";
 import {
   BoardGenerationError,
   generateStm32HalBoardHeader,
+  generateStm32HalBoardInit,
 } from "../src/generators/stm32-hal.js";
 
 const fixturePath = new URL(
   "../fixtures/board-contract/mcu-sensor-netlist.json",
   import.meta.url,
 );
+const profilePath = new URL(
+  "../profiles/devices/stm32g030f6p6.json",
+  import.meta.url,
+);
 
 async function loadContract() {
   return buildBoardContract(await readFile(fixturePath, "utf8"));
+}
+
+async function loadProfile() {
+  return JSON.parse(await readFile(profilePath, "utf8"));
 }
 
 test("generates STM32 HAL pin, address and accessor definitions", async () => {
@@ -66,7 +75,10 @@ test("refuses non-STM32 MCU targets", async () => {
 });
 
 test("generated header passes a C syntax check with a HAL stub", async () => {
-  const result = generateStm32HalBoardHeader(await loadContract());
+  const contract = await loadContract();
+  const profile = await loadProfile();
+  const result = generateStm32HalBoardHeader(contract, { profile });
+  const implementation = generateStm32HalBoardInit(contract, profile);
   const directory = await mkdtemp(join(tmpdir(), "pin2code-c-"));
 
   try {
@@ -77,6 +89,13 @@ test("generated header passes a C syntax check with a HAL stub", async () => {
 #include <stdint.h>
 typedef struct { int unused; } GPIO_TypeDef;
 typedef enum { GPIO_PIN_RESET = 0, GPIO_PIN_SET = 1 } GPIO_PinState;
+typedef struct {
+    uint32_t Pin;
+    uint32_t Mode;
+    uint32_t Pull;
+    uint32_t Speed;
+    uint32_t Alternate;
+} GPIO_InitTypeDef;
 extern GPIO_TypeDef pin2code_gpio_a;
 extern GPIO_TypeDef pin2code_gpio_b;
 #define GPIOA (&pin2code_gpio_a)
@@ -85,6 +104,18 @@ extern GPIO_TypeDef pin2code_gpio_b;
 #define GPIO_PIN_1 (1U << 1)
 #define GPIO_PIN_6 (1U << 6)
 #define GPIO_PIN_7 (1U << 7)
+#define GPIO_MODE_INPUT 0U
+#define GPIO_MODE_OUTPUT_PP 1U
+#define GPIO_MODE_AF_OD 2U
+#define GPIO_PULLUP 1U
+#define GPIO_PULLDOWN 2U
+#define GPIO_NOPULL 0U
+#define GPIO_SPEED_FREQ_LOW 0U
+#define GPIO_AF6_I2C1 6U
+#define __HAL_RCC_GPIOA_CLK_ENABLE() ((void)0)
+#define __HAL_RCC_GPIOB_CLK_ENABLE() ((void)0)
+#define __HAL_RCC_I2C1_CLK_ENABLE() ((void)0)
+void HAL_GPIO_Init(GPIO_TypeDef *, GPIO_InitTypeDef *);
 void HAL_GPIO_WritePin(GPIO_TypeDef *, uint16_t, GPIO_PinState);
 GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *, uint16_t);
 #endif
@@ -97,9 +128,15 @@ GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *, uint16_t);
       "utf8",
     );
     await writeFile(
+      join(directory, "pin2code_board.c"),
+      implementation.content,
+      "utf8",
+    );
+    await writeFile(
       join(directory, "check.c"),
       `#include "pin2code_board.h"
 int main(void) {
+    PIN2CODE_Board_Init();
     BOARD_LED_D1_SetActive(true);
     (void)BOARD_BUTTON_SW1_IsPressed();
     return 0;
@@ -119,6 +156,7 @@ int main(void) {
         "-I",
         directory,
         join(directory, "check.c"),
+        join(directory, "pin2code_board.c"),
       ],
       { encoding: "utf8", windowsHide: true },
     );
@@ -130,4 +168,35 @@ int main(void) {
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("generates GPIO and I2C pin initialization from an explicit profile", async () => {
+  const contract = await loadContract();
+  const result = generateStm32HalBoardInit(
+    contract,
+    await loadProfile(),
+  );
+
+  assert.match(result.content, /void PIN2CODE_Board_Init\(void\)/);
+  assert.match(result.content, /__HAL_RCC_GPIOB_CLK_ENABLE\(\)/);
+  assert.match(result.content, /__HAL_RCC_I2C1_CLK_ENABLE\(\)/);
+  assert.match(result.content, /gpio_init\.Alternate = GPIO_AF6_I2C1/);
+  assert.match(
+    result.content,
+    /gpio_init\.Pull = BOARD_BUTTON_SW1_ACTIVE_LOW \? GPIO_PULLUP : GPIO_PULLDOWN/,
+  );
+  assert.deepEqual(result.report.initialized.i2cControllers, ["I2C1"]);
+});
+
+test("rejects a profile whose I2C pin mapping disagrees with the contract", async () => {
+  const contract = await loadContract();
+  const profile = await loadProfile();
+  profile.controllers.I2C1.pins.SCL.pin = "PB8";
+
+  assert.throws(
+    () => generateStm32HalBoardInit(contract, profile),
+    (error) =>
+      error instanceof BoardGenerationError &&
+      error.code === "PROFILE_PIN_MISMATCH",
+  );
 });

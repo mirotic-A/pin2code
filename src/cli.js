@@ -2,11 +2,15 @@
 
 import { readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { buildBoardContract } from "./board-contract.js";
 import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
-import { generateStm32HalBoardHeader } from "./generators/stm32-hal.js";
+import {
+  generateStm32HalBoardHeader,
+  generateStm32HalBoardInit,
+} from "./generators/stm32-hal.js";
 
 const USAGE = `PIN2CODE 0.1.0
 
@@ -30,6 +34,7 @@ Options for inspect:
 Options for generate:
   --target <name>      Generator target. Currently: stm32-hal.
   --output-dir <dir>   Required output directory for generated files.
+  --profile <file>     Override the default device capability profile.
   --schematic <name>   Select a schematic when reading an .eprj3 project.
   --page <name>        Select a schematic page.
 
@@ -216,6 +221,7 @@ function parseGenerateArgs(args) {
     input: null,
     outputDir: null,
     target: "stm32-hal",
+    profilePath: null,
     schematicName: null,
     pageName: null,
   };
@@ -229,6 +235,7 @@ function parseGenerateArgs(args) {
     if (
       argument === "--target" ||
       argument === "--output-dir" ||
+      argument === "--profile" ||
       argument === "--schematic" ||
       argument === "--page"
     ) {
@@ -239,6 +246,7 @@ function parseGenerateArgs(args) {
       index += 1;
       if (argument === "--target") options.target = value;
       if (argument === "--output-dir") options.outputDir = value;
+      if (argument === "--profile") options.profilePath = value;
       if (argument === "--schematic") options.schematicName = value;
       if (argument === "--page") options.pageName = value;
       continue;
@@ -253,6 +261,41 @@ function parseGenerateArgs(args) {
   }
 
   return options;
+}
+
+async function loadDeviceProfile(contract, profilePath) {
+  const mcu = (contract.components ?? []).find(
+    (component) => component.role === "mcu",
+  );
+  if (!mcu?.device) {
+    failUsage("generate could not identify an MCU");
+  }
+
+  const selectedPath = profilePath
+    ? resolve(profilePath)
+    : fileURLToPath(
+        new URL(
+          `../profiles/devices/${mcu.device.toLowerCase()}.json`,
+          import.meta.url,
+        ),
+      );
+
+  let content;
+  try {
+    content = await readFile(selectedPath, "utf8");
+  } catch {
+    failUsage(
+      `No device capability profile found at ${selectedPath}`,
+    );
+  }
+
+  try {
+    return JSON.parse(content);
+  } catch (error) {
+    failUsage(
+      `Device capability profile is not valid JSON: ${selectedPath}`,
+    );
+  }
 }
 
 async function generate(args) {
@@ -272,23 +315,40 @@ async function generate(args) {
   }
 
   const contract = await loadBoardContract(options.input, options);
-  const result = generateStm32HalBoardHeader(contract);
+  const profile = await loadDeviceProfile(contract, options.profilePath);
+  const header = generateStm32HalBoardHeader(contract, { profile });
+  const boardInit = generateStm32HalBoardInit(contract, profile);
   const outputDirectory = resolve(options.outputDir);
   await mkdir(outputDirectory, { recursive: true });
   await writeFile(
     join(outputDirectory, "pin2code_board.h"),
-    result.content,
+    header.content,
+    "utf8",
+  );
+  await writeFile(
+    join(outputDirectory, "pin2code_board.c"),
+    boardInit.content,
     "utf8",
   );
   await writeFile(
     join(outputDirectory, "pin2code_generation.json"),
-    `${JSON.stringify(result.report, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        schemaVersion: "0.1",
+        target: "stm32-hal",
+        files: ["pin2code_board.h", "pin2code_board.c"],
+        header: header.report,
+        boardInit: boardInit.report,
+      },
+      null,
+      2,
+    )}\n`,
     "utf8",
   );
   process.stdout.write(
-    `Generated STM32 HAL board header in ${outputDirectory}\n` +
-      `${result.report.generated.i2cBusCount} I2C buses, ` +
-      `${result.report.generated.gpioSignalCount} GPIO signals\n`,
+    `Generated STM32 HAL board sources in ${outputDirectory}\n` +
+      `${header.report.generated.i2cBusCount} I2C buses, ` +
+      `${header.report.generated.gpioSignalCount} GPIO signals\n`,
   );
 }
 

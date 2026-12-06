@@ -1208,3 +1208,110 @@ fail 0
 - **D-36**：第一轮硬件冒烟测试安排在 2026-12-10 至 2026-12-15。
 - **D-37**：最晚 2026-12-20 开始 I²C 与传感器上板验证。
 - **D-38**：2027-02-05 后冻结硬件功能，只做最终回归和作品材料。
+
+---
+
+## D15 · 2026-12-07 · MCU 能力 Profile 与 GPIO/I²C 初始化生成
+
+### 一、本阶段目标
+
+避免模型猜测 MCU 复用功能，引入显式芯片能力表，并生成可使用在 STM32 HAL
+工程中的 GPIO/I²C 引脚初始化代码。
+
+### 二、MCU 能力 profile
+
+新增：
+
+```text
+profiles/devices/stm32g030f6p6.json
+```
+
+当前明确声明：
+
+| 外设 | 信号 | MCU 引脚 | 复用宏 | 时钟宏 |
+|---|---|---|---|---|
+| `I2C1` | SCL | `PB6` | `GPIO_AF6_I2C1` | `__HAL_RCC_I2C1_CLK_ENABLE` |
+| `I2C1` | SDA | `PB7` | `GPIO_AF6_I2C1` | `__HAL_RCC_I2C1_CLK_ENABLE` |
+
+生成器会校验 Board Contract 与 profile 的 MCU、I²C 控制器和引脚完全一致。
+
+### 三、生成的初始化代码
+
+新增产物：
+
+```text
+artifacts/generated/stm32-hal/pin2code_board.c
+```
+
+生成内容：
+
+- 使能 `GPIOA`、`GPIOB`；
+- 使能 `I2C1` 外设时钟；
+- 将 `PB6/PB7` 配置为 `GPIO_MODE_AF_OD`；
+- 选择 `GPIO_AF6_I2C1`；
+- 按键按有效电平配置上拉或下拉；
+- LED 初始化前先写入非激活状态，避免上电闪亮；
+- 提供统一的 `PIN2CODE_Board_Init()`。
+
+### 四、刻意未生成的部分
+
+当前不生成：
+
+- `I2C_HandleTypeDef`；
+- I²C Timing Register 数值；
+- 系统时钟树；
+- DMA 和中断配置。
+
+这些内容依赖实际系统时钟和 HAL 版本，必须由目标工程或后续显式 profile 提供。
+
+### 五、编译与验证
+
+生成的头文件和初始化源文件通过：
+
+```text
+gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only
+```
+
+HAL 桩头文件覆盖 GPIO、RCC 和复用功能调用。
+
+自动化测试：
+
+```text
+tests 23
+pass 23
+fail 0
+```
+
+新增覆盖：
+
+- profile 自动查找；
+- I²C 控制器识别；
+- `PB6/PB7 + AF6` 初始化代码；
+- 按键上下拉和 LED 初态；
+- profile 与网表引脚不一致时拒绝生成；
+- 生成的头文件和 `.c` 同时通过 GCC 检查。
+
+### 六、当前状态
+
+| 事项 | 状态 |
+|---|---|
+| Board Contract | ✅ |
+| 外设语义 | ✅ |
+| STM32 板级头文件 | ✅ |
+| GPIO/I²C 引脚初始化 | ✅ |
+| MCU 能力 profile | ✅ 第一份 |
+| I²C 外设句柄与时序 | ⬜ |
+| BME280/SSD1306 驱动 | ⬜ |
+| 目标工程编译 | ⬜ |
+
+### 七、下一步
+
+1. 增加显式系统时钟与 I²C timing profile。
+2. 生成 `I2C_HandleTypeDef` 和 `PIN2CODE_I2C_Init()`。
+3. 生成 BME280 与 SSD1306 驱动接口。
+4. 建立可完整编译的 STM32Cube HAL 示例工程。
+
+### 八、新增决策
+
+- **D-39**：MCU 复用功能和控制器能力必须来自 profile，代码生成器不得内置猜测规则。
+- **D-40**：引脚初始化与 I²C 时序初始化分离，前者已实现，后者等待显式时钟配置。

@@ -1,22 +1,48 @@
 {
   "schemaVersion": "0.1",
-  "generator": "stm32-hal-board-header",
-  "sourceProjectId": "pin2code-mcu-sensor-fixture",
-  "mcu": {
-    "designator": "U1",
-    "device": "STM32G030F6P6"
+  "target": "stm32-hal",
+  "files": [
+    "pin2code_board.h",
+    "pin2code_board.c"
+  ],
+  "header": {
+    "schemaVersion": "0.1",
+    "generator": "stm32-hal-board-header",
+    "sourceProjectId": "pin2code-mcu-sensor-fixture",
+    "mcu": {
+      "designator": "U1",
+      "device": "STM32G030F6P6"
+    },
+    "generated": {
+      "i2cBusCount": 1,
+      "gpioSignalCount": 2
+    },
+    "evidence": {
+      "mcuRole": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "STM32G030F6P6"
+        }
+      ]
+    }
   },
-  "generated": {
-    "i2cBusCount": 1,
-    "gpioSignalCount": 2
-  },
-  "evidence": {
-    "mcuRole": [
-      {
-        "kind": "device-name",
-        "property": "DeviceName",
-        "value": "STM32G030F6P6"
-      }
-    ]
+  "boardInit": {
+    "schemaVersion": "0.1",
+    "generator": "stm32-hal-board-init",
+    "profileDevice": "STM32G030F6P6",
+    "mcu": {
+      "designator": "U1",
+      "device": "STM32G030F6P6"
+    },
+    "initialized": {
+      "i2cControllers": [
+        "I2C1"
+      ],
+      "gpioSignals": [
+        "button:SW1",
+        "led:D1"
+      ]
+    }
   }
 }
