@@ -664,3 +664,54 @@ Set-Location "D:\GPTData\pin2code"
 - **D-22**：正式开发目录改为 `D:\GPTData\pin2code`，原 `D:\deepseekData\pin2code` 仅作备份。
 - **D-23**：GitHub 提交身份使用用户提供的 noreply 邮箱，不暴露真实邮箱。
 - **D-24**：远程推送由用户完成时，必须保留现有提交历史，不得使用网页上传覆盖为单个首次提交。
+
+---
+
+## D08 · 2026-12-06 · HTTPS 凭据失败与 SSH 切换
+
+### 一、失败现象
+
+使用 HTTPS 地址首次推送时，Git 尝试启动内置 Credential Helper Selector：
+
+```text
+fatal error - CreateFileMapping ... Win32 error 5
+failed to execute prompt script (exit code 66)
+fatal: could not read Username for 'https://github.com'
+```
+
+根因是 DeepSeek Harness 自带 Git 的 `sh.exe` / `bash.exe` 在当前 Windows 用户会话中
+无法创建共享内存，导致凭据助手无法启动，与 GitHub 仓库无关。
+
+### 二、解决方式
+
+改用 Windows 自带 OpenSSH：
+
+```text
+C:\Windows\System32\OpenSSH\ssh.exe
+```
+
+远程地址已切换为：
+
+```text
+git@github.com:mirotic-A/pin2code.git
+```
+
+本地 Git 已配置：
+
+```powershell
+git config core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"
+```
+
+这样不再依赖 HTTPS 凭据助手、Git 密码或访问令牌。
+
+### 三、用户当前需要完成
+
+1. 生成或选择一个 SSH 密钥；
+2. 将公钥添加到 GitHub；
+3. 验证 `ssh -T git@github.com`；
+4. 执行 `git push -u origin main`。
+
+### 四、新增决策
+
+- **D-25**：本项目远程访问优先使用 SSH，不使用已损坏的内置 HTTPS 凭据助手。
+- **D-26**：Git 的网络传输固定调用 Windows OpenSSH，避免调用 DeepSeek Harness 中异常的 `sh.exe` / `bash.exe`。
