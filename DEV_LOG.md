@@ -761,3 +761,58 @@ ssh -T -p 443 git@ssh.github.com
 ### 四、新增决策
 
 - **D-27**：当前网络环境下 GitHub SSH 固定使用 `ssh.github.com:443`，不使用被拦截的 22 端口。
+
+---
+
+## D10 · 2026-12-06 · 首次公开仓库推送成功
+
+### 一、结果
+
+GitHub SSH over 443 验证成功：
+
+```text
+Hi mirotic-A! You've successfully authenticated, but GitHub does not provide shell access.
+```
+
+首次推送成功：
+
+```text
+Enumerating objects: 50, done.
+Writing objects: 100% (50/50), 29.12 KiB
+To ssh://ssh.github.com:443/mirotic-A/pin2code.git
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+```
+
+公开仓库：
+
+```text
+https://github.com/mirotic-A/pin2code
+```
+
+### 二、当前基线
+
+| 项 | 状态 |
+|---|---|
+| 公开 GitHub 仓库 | ✅ |
+| 默认分支 | ✅ `main` |
+| 远程跟踪 | ✅ `origin/main` |
+| 提交作者 | ✅ `mirotic-A` |
+| 首次推送 | ✅ 50 objects / 29.12 KiB |
+| 工作区 | ✅ 干净 |
+| 自动化测试 | ✅ 9/9 |
+
+### 三、下次同步
+
+本轮 README 和开发日志更新还需要再推送一次：
+
+```powershell
+$git = "D:\deepseek\dsh\dsh-ops\bash-ipc\bd399a72a2bc84f5e73aa477\bin\git.exe"
+Set-Location "D:\GPTData\pin2code"
+& $git push
+```
+
+### 四、新增决策
+
+- **D-28**：每个功能里程碑完成后都提交并推送，不允许积压多个功能后一次性提交。
+- **D-29**：正式仓库固定使用 `ssh.github.com:443`，并保持 `main` 跟踪 `origin/main`。

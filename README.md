@@ -4,6 +4,12 @@
 
 参赛话题：`#嘉立创EDA AI生态热身赛`
 
+公开开发仓库：
+
+```text
+https://github.com/mirotic-A/pin2code
+```
+
 PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：从真实 `.eprj3`
 工程读取 MCU、元件、引脚和网络，生成可审阅的 Board Contract，再据此生成、
 修改并验证嵌入式代码。
@@ -18,6 +24,7 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 - 校验重复位号、单引脚网络等常见问题；
 - 使用真实网表样本运行自动化测试。
 - 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
+- 建立公开 GitHub 仓库和连续开发提交。
 
 目前尚未实现代码生成、模型接入和 Agent 工具循环，这些属于下一阶段。
 
