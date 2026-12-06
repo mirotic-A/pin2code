@@ -4,6 +4,7 @@ import { readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import { buildBoardContract } from "./board-contract.js";
+import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
 
 const USAGE = `PIN2CODE 0.1.0
@@ -21,6 +22,7 @@ Options for inspect:
   --page <name>        Select a schematic page.
   --output <file>      Write the Board Contract to a file.
   --compact            Print compact JSON instead of formatted JSON.
+  --summary            Print a human-readable board summary.
 
 Examples:
   pin2code inspect fixtures/board-contract/minimal-netlist.json
@@ -40,6 +42,7 @@ function parseInspectArgs(args) {
     pageName: null,
     output: null,
     compact: false,
+    summary: false,
   };
 
   for (let index = 0; index < args.length; index += 1) {
@@ -50,6 +53,10 @@ function parseInspectArgs(args) {
     }
     if (argument === "--compact") {
       options.compact = true;
+      continue;
+    }
+    if (argument === "--summary") {
+      options.summary = true;
       continue;
     }
     if (
@@ -130,6 +137,19 @@ async function inspect(args) {
   }
 
   const result = await loadInspection(options.input, options);
+  if (options.summary) {
+    const summary = formatBoardSummary(result.contract);
+    if (options.output) {
+      const outputPath = resolve(options.output);
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, summary, "utf8");
+      process.stderr.write(`Board summary written to ${outputPath}\n`);
+      return;
+    }
+    process.stdout.write(summary);
+    return;
+  }
+
   const json = JSON.stringify(
     result.contract,
     null,

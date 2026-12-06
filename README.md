@@ -67,6 +67,14 @@ node src/cli.js inspect "C:/path/to/board.eprj3" --output board.json
 node src/cli.js inspect fixtures/board-contract/minimal-netlist.json
 ```
 
+生成人类可读摘要：
+
+```powershell
+node src/cli.js inspect `
+  fixtures/board-contract/mcu-sensor-netlist.json `
+  --summary
+```
+
 ## Board Contract
 
 当前模型包含：

@@ -1,0 +1,25 @@
+PIN2CODE Board Contract Summary
+===============================
+Project ID: pin2code-mcu-sensor-fixture
+
+MCU: 1
+  U1: STM32G030F6P6
+
+Buses: 1
+  I2C I2C1_SCL / I2C1_SDA
+    SCL -> U1.PB6
+    SDA -> U1.PB7
+    - U2 BME280 @ 0x76
+    - U3 SSD1306 @ 0x3C
+
+GPIO signals: 2
+  SW1 button -> U1.PA0; net=BTN_SENSE; active=low
+  D1 led -> U1.PA1; net=LED_CTRL; active=high
+
+Power rails: 2
+  3V3: positive 3.3V; 4 pins
+  GND: ground; 5 pins
+
+Components: 6; Pins: 20; Nets: 6
+
+Diagnostics: none

@@ -82,3 +82,25 @@ test("inspect returns a stable usage error for a missing input", async () => {
   const error = JSON.parse(result.stderr);
   assert.equal(error.error.code, "INVALID_ARGS");
 });
+
+test("inspect prints a human-readable board summary", async () => {
+  const semanticFixture = join(
+    projectDirectory,
+    "fixtures",
+    "board-contract",
+    "mcu-sensor-netlist.json",
+  );
+  const result = await runCli([
+    "inspect",
+    semanticFixture,
+    "--summary",
+  ]);
+
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /PIN2CODE Board Contract Summary/);
+  assert.match(result.stdout, /STM32G030F6P6/);
+  assert.match(result.stdout, /I2C1_SCL \/ I2C1_SDA/);
+  assert.match(result.stdout, /SW1 button -> U1\.PA0/);
+  assert.match(result.stdout, /D1 led -> U1\.PA1/);
+  assert.match(result.stdout, /3V3: positive 3\.3V/);
+});

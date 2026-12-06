@@ -938,3 +938,86 @@ fail 0
 - **D-30**：所有外设语义必须携带证据并标注置信度。
 - **D-31**：I²C 地址和 GPIO 有效电平不得根据常见芯片默认值猜测。
 - **D-32**：语义 fixture 可用于规则测试，但不得作为真实硬件验证证据。
+
+---
+
+## D12 · 2026-12-06 · 人类可读板级摘要
+
+### 一、新增命令能力
+
+`pin2code inspect` 新增 `--summary`：
+
+```powershell
+node src/cli.js inspect `
+  fixtures/board-contract/mcu-sensor-netlist.json `
+  --summary
+```
+
+摘要输出：
+
+```text
+PIN2CODE Board Contract Summary
+===============================
+Project ID: pin2code-mcu-sensor-fixture
+
+MCU: 1
+  U1: STM32G030F6P6
+
+Buses: 1
+  I2C I2C1_SCL / I2C1_SDA
+    SCL -> U1.PB6
+    SDA -> U1.PB7
+    - U2 BME280 @ 0x76
+    - U3 SSD1306 @ 0x3C
+
+GPIO signals: 2
+  SW1 button -> U1.PA0; net=BTN_SENSE; active=low
+  D1 led -> U1.PA1; net=LED_CTRL; active=high
+
+Power rails: 2
+  3V3: positive 3.3V; 4 pins
+  GND: ground; 5 pins
+
+Diagnostics: none
+```
+
+固定产物：
+
+```text
+artifacts/board-contract/mcu-sensor-summary.txt
+```
+
+### 二、自动化测试
+
+```text
+tests 16
+pass 16
+fail 0
+```
+
+新增覆盖：
+
+- CLI `--summary` 人类可读输出；
+- MCU、总线、GPIO 和电源轨摘要；
+- 摘要不泄露原始 JSON 结构。
+
+### 三、当前状态
+
+| 事项 | 状态 |
+|---|---|
+| Board Contract JSON | ✅ |
+| 外设语义与证据 | ✅ |
+| 人类可读摘要 | ✅ |
+| 自动化测试 | ✅ 16/16 |
+| 真实 MCU 传感器工程 | ⬜ |
+| 固件生成 | ⬜ |
+
+### 四、下一步
+
+1. 用真实的 STM32 + BME280 + OLED + 按键 + LED 工程替换语义 fixture。
+2. 对比真实导出与语义 fixture 差异。
+3. 从 Board Contract 生成第一版 STM32 HAL 引脚头文件和初始化骨架。
+
+### 五、新增决策
+
+- **D-33**：`inspect` 的 JSON 作为机器接口，`--summary` 作为演示和人工审核接口。
