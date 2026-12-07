@@ -1727,3 +1727,85 @@ fail 0
 
 - **D-48**：第一版显示驱动只做单色帧缓冲和 ASCII 字体，不提前扩展图片与中文字库。
 - **D-49**：SSD1306 控制器和地址必须从 Board Contract 获取，驱动生成器不得硬编码设备绑定。
+
+---
+
+## D20 · 2026-12-07 · 官方 CLI 练习：Type-C 充电 555 呼吸灯
+
+### 一、测试目标
+
+按赛事页面给出的官方练习提示词创建隔离工程：
+
+> 做一块锂电池供电的 555 呼吸灯板，要能 Type-C 充电。
+
+没有修改 PIN2CODE 主比赛工程。
+
+### 二、测试工程
+
+```text
+C:\Users\32954\Documents\LCEDA-Pro\projects\PIN2CODE CLI Test 555 Breathing LED
+```
+
+工程 UUID：
+
+```text
+e1127fa34c07698bfa2cf049fe2854f450260bf6c8182f870ff4341006fc4733
+```
+
+### 三、实际结果
+
+| 项目 | 结果 |
+|---|---|
+| 元件 | 21 |
+| 引脚级连接 | 74 |
+| 网络 | 19 |
+| 原理图 DRC | 0 |
+| 图框外对象 | 0 |
+| Type-C CC 下拉 | 2 × 5.1K |
+| 充电器 | TP4056 |
+| 定时器 | TLC555 |
+| 主 LED 驱动 | SS8050 |
+| 状态灯 | CHRG / STDBY |
+
+### 四、电路结构
+
+- Type-C VBUS 为 TP4056 供电；
+- CC1/CC2 各通过 5.1K 电阻下拉；
+- TP4056 给锂电池充电；
+- 电池电压直接供 TLC555；
+- TLC555 组成慢速振荡器；
+- 555 OUT 经 10K/10uF 低通后驱动 SS8050；
+- SS8050 驱动红色呼吸 LED；
+- TP4056 的 CHRG# / STDBY# 连接红色/绿色状态灯；
+- TLC555 CONT 增加 10nF 去耦。
+
+### 五、过程中发现并规避的问题
+
+1. 当前 Windows 缺少 `WMIC`，`open --headless` 无法自动拉起客户端；改为手动启动客户端后由 CLI 接管。
+2. 新工程同时存在默认板与创建板，产生两个同名 `Board1`；重命名主 board 后删除重复板。
+3. 初始器件坐标超出 A4 图框，DRC 报 `OBJECTOUTSIDESHEET`；重新布局后消失。
+4. 短引线自动布线出现 5 组不同网络短接；改用与真实引脚坐标重合的网络端口后，网表和 DRC 均通过。
+5. `createNetLabel` 在当前自动化会话中返回 `undefined`；改用 `createNetPort`。
+
+### 六、证据
+
+```text
+artifacts/eda-test/555-schematic.png
+artifacts/eda-test/555-netlist.json
+artifacts/eda-test/verify_555_final.txt
+artifacts/eda-test/cli-test-report.md
+```
+
+### 七、测试边界
+
+- 这是原理图级 CLI 集成测试；
+- PCB 尚未布局布线；
+- 尚未生成制造包；
+- 尚未进行实物焊接和示波器验证；
+- TP4056 方案应使用受保护电芯或增加独立保护电路。
+
+### 八、新增决策
+
+- **D-50**：EDA 自动化测试必须使用隔离工程，不得污染正式比赛工程。
+- **D-51**：自动连接优先使用引脚级网络端口，避免短引线几何重叠导致静默短接。
+- **D-52**：原理图 DRC 为 0 不代表制造就绪；PCB、BOM、Gerber 和实物测试必须分开记录。

@@ -1,0 +1,2 @@
+
+{"ok":true,"value":{"before":[{"name":"Board1","schematic":"Schematic1","page":"P1","pcb":"PCB1"},{"name":"Board1","schematic":"Schematic1","page":"P1","pcb":"PCB1_1"}],"renamed":true,"deleted":true,"after":[{"name":"555 Breathing LED","schematic":"Schematic1","schematicUuid":"3eb04add29279057","page":"P1","pageUuid":"60c5d28d975b2530","pcb":"PCB1","pcbUuid":"29b7b1bd672c2479"}]},"logs":[],"durationMs":3385}
