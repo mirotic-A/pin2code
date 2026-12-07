@@ -12,6 +12,9 @@ import {
   generateBme280Driver,
 } from "./generators/bme280.js";
 import {
+  generateApplication,
+} from "./generators/application.js";
+import {
   generateSsd1306Driver,
 } from "./generators/ssd1306.js";
 import {
@@ -353,6 +356,7 @@ async function generate(args) {
   });
   let bme280 = null;
   let ssd1306 = null;
+  let application = null;
   try {
     bme280 = generateBme280Driver(contract);
   } catch (error) {
@@ -362,6 +366,17 @@ async function generate(args) {
     ssd1306 = generateSsd1306Driver(contract);
   } catch (error) {
     if (error?.code !== "SSD1306_NOT_FOUND") throw error;
+  }
+  try {
+    application = generateApplication(contract);
+  } catch (error) {
+    if (
+      error?.code !== "APP_PREREQUISITE_MISSING" &&
+      error?.code !== "APP_PREREQUISITE_AMBIGUOUS" &&
+      error?.code !== "APP_MULTIPLE_I2C_CONTROLLERS"
+    ) {
+      throw error;
+    }
   }
   const outputDirectory = resolve(options.outputDir);
   await mkdir(outputDirectory, { recursive: true });
@@ -404,6 +419,18 @@ async function generate(args) {
       "utf8",
     );
   }
+  if (application) {
+    await writeFile(
+      join(outputDirectory, "pin2code_app.h"),
+      application.header,
+      "utf8",
+    );
+    await writeFile(
+      join(outputDirectory, "pin2code_app.c"),
+      application.source,
+      "utf8",
+    );
+  }
   await writeFile(
     join(outputDirectory, "pin2code_generation.json"),
     `${JSON.stringify(
@@ -416,12 +443,14 @@ async function generate(args) {
           "pin2code_i2c.c",
           ...(bme280 ? ["pin2code_bme280.h", "pin2code_bme280.c"] : []),
           ...(ssd1306 ? ["pin2code_ssd1306.h", "pin2code_ssd1306.c"] : []),
+          ...(application ? ["pin2code_app.h", "pin2code_app.c"] : []),
         ],
         header: header.report,
         boardInit: boardInit.report,
         i2cInit: i2cInit.report,
         bme280: bme280?.report ?? null,
         ssd1306: ssd1306?.report ?? null,
+        application: application?.report ?? null,
       },
       null,
       2,

@@ -156,6 +156,11 @@ test("generate writes an STM32 HAL board header", async () => {
       "utf8",
     );
     assert.match(ssd1306, /PIN2CODE_SSD1306_Refresh/);
+    const application = await readFile(
+      join(outputDirectory, "pin2code_app.c"),
+      "utf8",
+    );
+    assert.match(application, /PIN2CODE_App_Poll/);
     const report = JSON.parse(
       await readFile(
         join(outputDirectory, "pin2code_generation.json"),
@@ -168,6 +173,7 @@ test("generate writes an STM32 HAL board header", async () => {
     assert.equal(report.i2cInit.generator, "stm32-hal-i2c-init");
     assert.equal(report.bme280.generator, "bme280-driver");
     assert.equal(report.ssd1306.generator, "ssd1306-driver");
+    assert.equal(report.application.generator, "application-loop");
   } finally {
     await rm(outputDirectory, { recursive: true, force: true });
   }

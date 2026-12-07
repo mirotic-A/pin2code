@@ -97,6 +97,7 @@ node src/cli.js generate `
 - `I2C_HandleTypeDef`、`PIN2CODE_I2C1_Init()` 和句柄获取函数；
 - BME280 初始化、芯片 ID 校验、校准读取、温压湿测量和补偿；
 - SSD1306 128×64 帧缓冲、初始化、清屏、像素、文本和刷新；
+- BME280、OLED、按键和 LED 联动的两页应用主循环；
 - 机器可读的生成报告。
 
 复用功能来自显式的 MCU 能力 profile：
@@ -133,6 +134,23 @@ void PIN2CODE_SSD1306_DrawString(uint8_t x, uint8_t y, const char *text);
 
 文本驱动使用 5×7 字体，支持大写英文、数字、空格、冒号、句点、百分号、
 正负号和以 `~` 表示的度数符号。
+
+应用层接口：
+
+```c
+HAL_StatusTypeDef PIN2CODE_App_Init(void);
+void PIN2CODE_App_Poll(uint32_t now_ms);
+```
+
+生成应用每秒读取一次 BME280：
+
+- 第 1 页显示温度和湿度；
+- 第 2 页显示气压；
+- 按键切页；
+- LED 每次成功采样切换状态；
+- 传感器读取失败时显示 I²C 错误页并关闭 LED。
+
+目标工程需要提供毫秒 tick，并循环调用 `PIN2CODE_App_Poll(now_ms)`。
 
 ## 改版影响分析（ECO）
 

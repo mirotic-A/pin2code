@@ -1839,3 +1839,96 @@ D:\EDAproject
 ### 三、新增决策
 
 - **D-53**：自 2026-12-07 起，新建嘉立创 EDA 项目统一放在 `D:\EDAproject`。
+
+---
+
+## D22 · 2026-12-07 · BME280 + OLED 应用主循环生成
+
+### 一、新增产物
+
+```text
+artifacts/generated/stm32-hal/pin2code_app.h
+artifacts/generated/stm32-hal/pin2code_app.c
+```
+
+公开接口：
+
+```c
+HAL_StatusTypeDef PIN2CODE_App_Init(void);
+void PIN2CODE_App_Poll(uint32_t now_ms);
+```
+
+### 二、应用行为
+
+- 初始化 GPIO、I²C、BME280 和 SSD1306；
+- 每 1000 ms 读取一次 BME280；
+- 第 1 页显示温度、湿度和页码；
+- 第 2 页显示气压和切页提示；
+- 按键经过 20 ms 消抖后切换页面；
+- LED 每次成功采样时翻转状态；
+- BME280 读取失败时显示错误页并关闭 LED；
+- 温度、湿度和气压转换为显示文本。
+
+### 三、完整生成文件
+
+```text
+pin2code_board.h
+pin2code_board.c
+pin2code_i2c.c
+pin2code_bme280.h
+pin2code_bme280.c
+pin2code_ssd1306.h
+pin2code_ssd1306.c
+pin2code_app.h
+pin2code_app.c
+```
+
+全部 `.c` 文件与 HAL 桩头文件联合执行：
+
+```text
+gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only
+```
+
+结果通过。
+
+### 四、自动化测试
+
+```text
+tests 35
+pass 35
+fail 0
+```
+
+新增覆盖：
+
+- 两页应用逻辑；
+- BME280/SSD1306/按键/LED 依赖发现；
+- 1 秒采样周期；
+- CLI 输出应用文件；
+- 九个生成文件联合 C 编译检查。
+
+### 五、当前边界
+
+生成器不提供：
+
+- MCU 启动文件；
+- 系统时钟初始化；
+- SysTick 初始化和毫秒计数；
+- `HAL_Init()` / `main()`；
+- STM32Cube 工程文件；
+- I²C TIMINGR 实际值。
+
+这些应由目标 CubeMX/Keil 工程提供。第一版应用使用轮询式 `App_Poll`，
+不依赖 RTOS。
+
+### 六、下一步
+
+1. 生成一个最小 STM32Cube 兼容工程骨架和 `main.c`。
+2. 从系统时钟 profile 计算 I²C TIMINGR。
+3. 形成可真正 target-build 的完整工程。
+4. 在真实硬件上执行 BME280 和 OLED 联调。
+
+### 七、新增决策
+
+- **D-54**：首版应用采用非阻塞轮询接口，时间基准由目标工程提供。
+- **D-55**：应用生成器只有在 BME280、SSD1306、按键和 LED 同时存在时才生成完整应用。
