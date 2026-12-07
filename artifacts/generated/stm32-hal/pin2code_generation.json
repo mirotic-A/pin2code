@@ -6,7 +6,9 @@
     "pin2code_board.c",
     "pin2code_i2c.c",
     "pin2code_bme280.h",
-    "pin2code_bme280.c"
+    "pin2code_bme280.c",
+    "pin2code_ssd1306.h",
+    "pin2code_ssd1306.c"
   ],
   "header": {
     "schemaVersion": "0.1",
@@ -65,5 +67,15 @@
     "designator": "U2",
     "address": "0x76",
     "busIndex": 1
+  },
+  "ssd1306": {
+    "schemaVersion": "0.1",
+    "generator": "ssd1306-driver",
+    "controller": "I2C1",
+    "designator": "U3",
+    "address": "0x3C",
+    "busIndex": 1,
+    "width": 128,
+    "height": 64
   }
 }

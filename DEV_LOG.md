@@ -1635,3 +1635,95 @@ fail 0
 
 - **D-46**：驱动绑定信息必须来自 Board Contract，生成源码不得硬编码控制器或地址。
 - **D-47**：BME280 测量数据先保留 Bosch 定点单位，避免生成层过早做有损单位转换。
+
+---
+
+## D19 · 2026-12-07 · SSD1306 基础显示驱动
+
+### 一、新增产物
+
+```text
+artifacts/generated/stm32-hal/pin2code_ssd1306.h
+artifacts/generated/stm32-hal/pin2code_ssd1306.c
+```
+
+驱动自动绑定：
+
+- Board Contract 中的 `U3 SSD1306`；
+- I²C 地址 `0x3C`；
+- `I2C1` 控制器；
+- `PIN2CODE_I2C1_GetHandle()`。
+
+### 二、公开接口
+
+```c
+HAL_StatusTypeDef PIN2CODE_SSD1306_Init(void);
+void PIN2CODE_SSD1306_Clear(void);
+HAL_StatusTypeDef PIN2CODE_SSD1306_Refresh(void);
+void PIN2CODE_SSD1306_SetPixel(uint8_t x, uint8_t y, bool on);
+void PIN2CODE_SSD1306_DrawString(uint8_t x, uint8_t y, const char *text);
+```
+
+### 三、驱动能力
+
+- 128×64 单色帧缓冲；
+- SSD1306 初始化命令序列；
+- 清屏；
+- 单像素设置；
+- 5×7 文本绘制；
+- 分页刷新；
+- 每个 I²C 操作均返回 HAL 状态。
+
+字体当前支持：
+
+- 大写英文字母；
+- 小写输入自动转大写；
+- 数字；
+- 空格、冒号、句点、百分号、正负号；
+- 用 `~` 表示度数符号。
+
+### 四、编译验证
+
+使用 HAL I²C 桩头文件执行：
+
+```text
+gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only
+```
+
+结果通过。
+
+自动化测试：
+
+```text
+tests 33
+pass 33
+fail 0
+```
+
+新增覆盖：
+
+- SSD1306 自动发现；
+- 控制器和地址绑定；
+- 128×64 尺寸；
+- 初始化、文本、刷新接口；
+- 生成 C 源码通过 GCC 检查；
+- CLI 输出显示驱动文件。
+
+### 五、当前边界
+
+- 尚未用真实 OLED 验证初始化时序和显示方向；
+- 当前框架是单色像素加内置字体，不包含图片和中文；
+- 当前支持一个 SSD1306；
+- 未实现滚动、亮度调节和异常重试。
+
+### 六、下一步
+
+1. 生成应用主循环，把 BME280、SSD1306、按键和 LED 连接起来。
+2. 显示温度和湿度，按键切换页面，LED 指示运行状态。
+3. 为生成应用建立完整的 C 编译测试。
+4. 上板测试后根据实际显示方向调整初始化参数。
+
+### 七、新增决策
+
+- **D-48**：第一版显示驱动只做单色帧缓冲和 ASCII 字体，不提前扩展图片与中文字库。
+- **D-49**：SSD1306 控制器和地址必须从 Board Contract 获取，驱动生成器不得硬编码设备绑定。

@@ -96,6 +96,7 @@ node src/cli.js generate `
 - GPIO 端口时钟、I²C 复用引脚、按键上/下拉和 LED 初态初始化；
 - `I2C_HandleTypeDef`、`PIN2CODE_I2C1_Init()` 和句柄获取函数；
 - BME280 初始化、芯片 ID 校验、校准读取、温压湿测量和补偿；
+- SSD1306 128×64 帧缓冲、初始化、清屏、像素、文本和刷新；
 - 机器可读的生成报告。
 
 复用功能来自显式的 MCU 能力 profile：
@@ -119,6 +120,19 @@ HAL_StatusTypeDef PIN2CODE_BME280_Read(PIN2CODE_BME280_Data *data);
 - `temperature_c_x100`：温度 × 100
 - `pressure_pa_q24_8`：气压 Pa × 256
 - `humidity_rh_q22_10`：相对湿度 × 1024
+
+SSD1306 驱动自动绑定 Board Contract 中的控制器和 `0x3C` 地址，提供：
+
+```c
+HAL_StatusTypeDef PIN2CODE_SSD1306_Init(void);
+void PIN2CODE_SSD1306_Clear(void);
+HAL_StatusTypeDef PIN2CODE_SSD1306_Refresh(void);
+void PIN2CODE_SSD1306_SetPixel(uint8_t x, uint8_t y, bool on);
+void PIN2CODE_SSD1306_DrawString(uint8_t x, uint8_t y, const char *text);
+```
+
+文本驱动使用 5×7 字体，支持大写英文、数字、空格、冒号、句点、百分号、
+正负号和以 `~` 表示的度数符号。
 
 ## 改版影响分析（ECO）
 
