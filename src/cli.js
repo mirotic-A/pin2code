@@ -9,6 +9,9 @@ import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
 import { analyzeEco, formatEcoSummary } from "./eco.js";
 import {
+  generateBme280Driver,
+} from "./generators/bme280.js";
+import {
   generateStm32HalBoardHeader,
   generateStm32HalBoardInit,
   generateStm32HalI2cInit,
@@ -345,6 +348,12 @@ async function generate(args) {
   const i2cInit = generateStm32HalI2cInit(contract, profile, {
     timings: options.i2cTimings,
   });
+  let bme280 = null;
+  try {
+    bme280 = generateBme280Driver(contract);
+  } catch (error) {
+    if (error?.code !== "BME280_NOT_FOUND") throw error;
+  }
   const outputDirectory = resolve(options.outputDir);
   await mkdir(outputDirectory, { recursive: true });
   await writeFile(
@@ -362,6 +371,18 @@ async function generate(args) {
     i2cInit.content,
     "utf8",
   );
+  if (bme280) {
+    await writeFile(
+      join(outputDirectory, "pin2code_bme280.h"),
+      bme280.header,
+      "utf8",
+    );
+    await writeFile(
+      join(outputDirectory, "pin2code_bme280.c"),
+      bme280.source,
+      "utf8",
+    );
+  }
   await writeFile(
     join(outputDirectory, "pin2code_generation.json"),
     `${JSON.stringify(
@@ -372,10 +393,12 @@ async function generate(args) {
           "pin2code_board.h",
           "pin2code_board.c",
           "pin2code_i2c.c",
+          ...(bme280 ? ["pin2code_bme280.h", "pin2code_bme280.c"] : []),
         ],
         header: header.report,
         boardInit: boardInit.report,
         i2cInit: i2cInit.report,
+        bme280: bme280?.report ?? null,
       },
       null,
       2,

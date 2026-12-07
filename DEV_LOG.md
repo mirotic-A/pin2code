@@ -1544,3 +1544,94 @@ fail 0
 - **D-43**：ECO 必须输出精确文件、行号和原始代码行，不能只给自然语言结论。
 - **D-44**：ECO 分析必须区分 breaking、warning 和 additive。
 - **D-45**：当前词法扫描是第一阶段；跨行和多层宏影响由后续 AST 分析解决。
+
+---
+
+## D18 · 2026-12-07 · BME280 驱动生成
+
+### 一、新增生成产物
+
+```text
+artifacts/generated/stm32-hal/pin2code_bme280.h
+artifacts/generated/stm32-hal/pin2code_bme280.c
+```
+
+驱动自动绑定：
+
+- Board Contract 中的 `U2 BME280`；
+- I²C 地址 `0x76`；
+- `I2C1` 控制器；
+- `PIN2CODE_I2C1_GetHandle()`。
+
+### 二、公开接口
+
+```c
+HAL_StatusTypeDef PIN2CODE_BME280_Init(void);
+HAL_StatusTypeDef PIN2CODE_BME280_Read(PIN2CODE_BME280_Data *data);
+```
+
+数据结构：
+
+```c
+typedef struct {
+    int32_t temperature_c_x100;
+    uint32_t pressure_pa_q24_8;
+    uint32_t humidity_rh_q22_10;
+} PIN2CODE_BME280_Data;
+```
+
+### 三、驱动能力
+
+- 读取芯片 ID `0xD0`，校验 `0x60`；
+- 读取一阶段和二阶段校准参数；
+- 配置湿度过采样；
+- 发起 forced measurement；
+- 读取温度、气压和湿度原始值；
+- 使用 Bosch 整数参考算法完成补偿；
+- 所有 I²C 访问使用 Board Contract 绑定的地址和控制器。
+
+### 四、编译验证
+
+新增测试使用 HAL I²C 桩头文件执行：
+
+```text
+gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only
+```
+
+结果通过。
+
+自动化测试：
+
+```text
+tests 31
+pass 31
+fail 0
+```
+
+新增覆盖：
+
+- BME280 自动发现；
+- 控制器和地址绑定；
+- 驱动头文件与源文件生成；
+- Bosch 补偿函数生成；
+- 生成驱动通过 GCC 检查；
+- CLI 输出 BME280 驱动文件。
+
+### 五、当前边界
+
+- 尚未用真实 BME280 芯片验证读数和补偿精度。
+- 尚未生成完整的应用层温度/湿度显示逻辑。
+- I²C timing 仍需在真实硬件测试时按系统时钟确定。
+- 当前支持一个 BME280；多传感器命名空间将在后续扩展。
+
+### 六、下一步
+
+1. 生成 SSD1306 基础显示驱动。
+2. 生成采集、显示、按键和 LED 的应用主循环。
+3. 在硬件阶段填入经过验证的 I²C timing。
+4. 执行真实 BME280 芯片 ID、校准和连续读数测试。
+
+### 七、新增决策
+
+- **D-46**：驱动绑定信息必须来自 Board Contract，生成源码不得硬编码控制器或地址。
+- **D-47**：BME280 测量数据先保留 Bosch 定点单位，避免生成层过早做有损单位转换。

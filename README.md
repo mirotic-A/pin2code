@@ -95,6 +95,7 @@ node src/cli.js generate `
 - 按键读取与 LED 控制的内联 HAL 函数；
 - GPIO 端口时钟、I²C 复用引脚、按键上/下拉和 LED 初态初始化；
 - `I2C_HandleTypeDef`、`PIN2CODE_I2C1_Init()` 和句柄获取函数；
+- BME280 初始化、芯片 ID 校验、校准读取、温压湿测量和补偿；
 - 机器可读的生成报告。
 
 复用功能来自显式的 MCU 能力 profile：
@@ -105,6 +106,19 @@ profiles/devices/stm32g030f6p6.json
 
 第一版不会猜测 I²C 时序或时钟树。未通过 `--i2c-timing` 提供验证过的
 `TIMINGR` 数值时，`pin2code_i2c.c` 会主动触发编译错误，防止错误时序进入实板。
+
+BME280 驱动会根据 Board Contract 自动绑定控制器、设备地址和 I²C 句柄：
+
+```c
+HAL_StatusTypeDef PIN2CODE_BME280_Init(void);
+HAL_StatusTypeDef PIN2CODE_BME280_Read(PIN2CODE_BME280_Data *data);
+```
+
+测量结果保留 Bosch 原始定点单位：
+
+- `temperature_c_x100`：温度 × 100
+- `pressure_pa_q24_8`：气压 Pa × 256
+- `humidity_rh_q22_10`：相对湿度 × 1024
 
 ## 改版影响分析（ECO）
 

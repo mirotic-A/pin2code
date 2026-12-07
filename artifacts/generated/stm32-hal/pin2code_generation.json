@@ -4,7 +4,9 @@
   "files": [
     "pin2code_board.h",
     "pin2code_board.c",
-    "pin2code_i2c.c"
+    "pin2code_i2c.c",
+    "pin2code_bme280.h",
+    "pin2code_bme280.c"
   ],
   "header": {
     "schemaVersion": "0.1",
@@ -55,5 +57,13 @@
         "timing": "external:PIN2CODE_I2C1_TIMING"
       }
     ]
+  },
+  "bme280": {
+    "schemaVersion": "0.1",
+    "generator": "bme280-driver",
+    "controller": "I2C1",
+    "designator": "U2",
+    "address": "0x76",
+    "busIndex": 1
   }
 }

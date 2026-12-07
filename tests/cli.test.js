@@ -146,6 +146,11 @@ test("generate writes an STM32 HAL board header", async () => {
     );
     assert.match(i2c, /PIN2CODE_I2C1_Init/);
     assert.match(i2c, /0x10000000UL/);
+    const bme280 = await readFile(
+      join(outputDirectory, "pin2code_bme280.c"),
+      "utf8",
+    );
+    assert.match(bme280, /PIN2CODE_BME280_Read/);
     const report = JSON.parse(
       await readFile(
         join(outputDirectory, "pin2code_generation.json"),
@@ -156,6 +161,7 @@ test("generate writes an STM32 HAL board header", async () => {
     assert.equal(report.header.generator, "stm32-hal-board-header");
     assert.equal(report.boardInit.generator, "stm32-hal-board-init");
     assert.equal(report.i2cInit.generator, "stm32-hal-i2c-init");
+    assert.equal(report.bme280.generator, "bme280-driver");
   } finally {
     await rm(outputDirectory, { recursive: true, force: true });
   }
