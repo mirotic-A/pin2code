@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "eco-impact",
+  "generatedRoot": "D:\\GPTData\\pin2code\\fixtures\\eco\\legacy",
+  "summary": {
+    "total": 7,
+    "breaking": 7,
+    "warning": 0,
+    "additive": 0,
+    "impactedFileCount": 2,
+    "impactedLineCount": 11
+  },
+  "changes": [
+    {
+      "id": "gpio.activeLevel.changed:D1",
+      "category": "gpio",
+      "severity": "breaking",
+      "path": "semantics.gpio.D1.activeLevel",
+      "message": "D1 led activeLevel changed: high -> low",
+      "before": "high",
+      "after": "low",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate board header and GPIO initialization",
+        "Update or remove manual GPIO initialization using the old pin"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_LED_D1_",
+          "BOARD_LED_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOA",
+            "GPIO_PIN_1"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 11,
+          "code": "#define BOARD_LED_PORT GPIOA"
+        },
+        {
+          "file": "board.h",
+          "line": 12,
+          "code": "#define BOARD_LED_PIN GPIO_PIN_1"
+        },
+        {
+          "file": "board.h",
+          "line": 13,
+          "code": "#define BOARD_LED_ACTIVE_LOW 0"
+        },
+        {
+          "file": "main.c",
+          "line": 4,
+          "code": "HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);"
+        }
+      ]
+    },
+    {
+      "id": "gpio.activeLevel.changed:SW1",
+      "category": "gpio",
+      "severity": "breaking",
+      "path": "semantics.gpio.SW1.activeLevel",
+      "message": "SW1 button activeLevel changed: low -> high",
+      "before": "low",
+      "after": "high",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate board header and GPIO initialization",
+        "Update or remove manual GPIO initialization using the old pin"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_BUTTON_SW1_",
+          "BOARD_BUTTON_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOA",
+            "GPIO_PIN_0"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 15,
+          "code": "#define BOARD_BUTTON_PORT GPIOA"
+        },
+        {
+          "file": "board.h",
+          "line": 16,
+          "code": "#define BOARD_BUTTON_PIN GPIO_PIN_0"
+        },
+        {
+          "file": "board.h",
+          "line": 17,
+          "code": "#define BOARD_BUTTON_ACTIVE_LOW 1"
+        }
+      ]
+    },
+    {
+      "id": "gpio.mcuPin.changed:D1",
+      "category": "gpio",
+      "severity": "breaking",
+      "path": "semantics.gpio.D1.mcuPin",
+      "message": "D1 led mcuPin changed: PA1 -> PB1",
+      "before": "PA1",
+      "after": "PB1",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate board header and GPIO initialization",
+        "Update or remove manual GPIO initialization using the old pin"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_LED_D1_",
+          "BOARD_LED_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOA",
+            "GPIO_PIN_1"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 11,
+          "code": "#define BOARD_LED_PORT GPIOA"
+        },
+        {
+          "file": "board.h",
+          "line": 12,
+          "code": "#define BOARD_LED_PIN GPIO_PIN_1"
+        },
+        {
+          "file": "board.h",
+          "line": 13,
+          "code": "#define BOARD_LED_ACTIVE_LOW 0"
+        },
+        {
+          "file": "main.c",
+          "line": 4,
+          "code": "HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);"
+        }
+      ]
+    },
+    {
+      "id": "gpio.mcuPin.changed:SW1",
+      "category": "gpio",
+      "severity": "breaking",
+      "path": "semantics.gpio.SW1.mcuPin",
+      "message": "SW1 button mcuPin changed: PA0 -> PA2",
+      "before": "PA0",
+      "after": "PA2",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate board header and GPIO initialization",
+        "Update or remove manual GPIO initialization using the old pin"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_BUTTON_SW1_",
+          "BOARD_BUTTON_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOA",
+            "GPIO_PIN_0"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 15,
+          "code": "#define BOARD_BUTTON_PORT GPIOA"
+        },
+        {
+          "file": "board.h",
+          "line": 16,
+          "code": "#define BOARD_BUTTON_PIN GPIO_PIN_0"
+        },
+        {
+          "file": "board.h",
+          "line": 17,
+          "code": "#define BOARD_BUTTON_ACTIVE_LOW 1"
+        }
+      ]
+    },
+    {
+      "id": "i2c.address.changed:I2C1:U2",
+      "category": "i2c",
+      "severity": "breaking",
+      "path": "semantics.buses.I2C1.endpoints.U2.address",
+      "message": "U2 I2C address changed: 0x76 -> 0x77",
+      "before": "0x76",
+      "after": "0x77",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate I2C address macros",
+        "Review driver initialization that caches the old address"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_I2C_1_U2_I2C_7BIT_ADDRESS"
+        ],
+        "oldPairs": []
+      },
+      "affected": []
+    },
+    {
+      "id": "i2c.SCL_MCU_PIN.changed:I2C1",
+      "category": "i2c",
+      "severity": "breaking",
+      "path": "semantics.buses.I2C1.SCL MCU pin",
+      "message": "I2C1 SCL MCU pin changed: PB6 -> PB8",
+      "before": "PB6",
+      "after": "PB8",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate I2C pin initialization",
+        "Rebuild all drivers bound to this controller"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_I2C_1_",
+          "BOARD_I2C1_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOB",
+            "GPIO_PIN_6"
+          ],
+          [
+            "GPIOB",
+            "GPIO_PIN_7"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 6,
+          "code": "#define BOARD_I2C1_SCL_PORT GPIOB"
+        },
+        {
+          "file": "board.h",
+          "line": 7,
+          "code": "#define BOARD_I2C1_SCL_PIN GPIO_PIN_6"
+        },
+        {
+          "file": "board.h",
+          "line": 8,
+          "code": "#define BOARD_I2C1_SDA_PORT GPIOB"
+        },
+        {
+          "file": "board.h",
+          "line": 9,
+          "code": "#define BOARD_I2C1_SDA_PIN GPIO_PIN_7"
+        }
+      ]
+    },
+    {
+      "id": "i2c.SDA_MCU_PIN.changed:I2C1",
+      "category": "i2c",
+      "severity": "breaking",
+      "path": "semantics.buses.I2C1.SDA MCU pin",
+      "message": "I2C1 SDA MCU pin changed: PB7 -> PB9",
+      "before": "PB7",
+      "after": "PB9",
+      "requiresRegeneration": true,
+      "actions": [
+        "Regenerate I2C pin initialization",
+        "Rebuild all drivers bound to this controller"
+      ],
+      "search": {
+        "tokens": [
+          "BOARD_I2C_1_",
+          "BOARD_I2C1_"
+        ],
+        "oldPairs": [
+          [
+            "GPIOB",
+            "GPIO_PIN_6"
+          ],
+          [
+            "GPIOB",
+            "GPIO_PIN_7"
+          ]
+        ]
+      },
+      "affected": [
+        {
+          "file": "board.h",
+          "line": 6,
+          "code": "#define BOARD_I2C1_SCL_PORT GPIOB"
+        },
+        {
+          "file": "board.h",
+          "line": 7,
+          "code": "#define BOARD_I2C1_SCL_PIN GPIO_PIN_6"
+        },
+        {
+          "file": "board.h",
+          "line": 8,
+          "code": "#define BOARD_I2C1_SDA_PORT GPIOB"
+        },
+        {
+          "file": "board.h",
+          "line": 9,
+          "code": "#define BOARD_I2C1_SDA_PIN GPIO_PIN_7"
+        }
+      ]
+    }
+  ],
+  "impactedFiles": [
+    {
+      "file": "board.h",
+      "changes": [
+        "gpio.activeLevel.changed:D1",
+        "gpio.activeLevel.changed:SW1",
+        "gpio.mcuPin.changed:D1",
+        "gpio.mcuPin.changed:SW1",
+        "i2c.SCL_MCU_PIN.changed:I2C1",
+        "i2c.SDA_MCU_PIN.changed:I2C1"
+      ],
+      "lines": [
+        6,
+        7,
+        8,
+        9,
+        11,
+        12,
+        13,
+        15,
+        16,
+        17
+      ]
+    },
+    {
+      "file": "main.c",
+      "changes": [
+        "gpio.activeLevel.changed:D1",
+        "gpio.mcuPin.changed:D1"
+      ],
+      "lines": [
+        4
+      ]
+    }
+  ]
+}

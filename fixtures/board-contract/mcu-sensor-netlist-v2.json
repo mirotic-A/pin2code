@@ -1,0 +1,102 @@
+{
+  "version": "2.0.0",
+  "projectId": "pin2code-mcu-sensor-fixture-v2",
+  "components": {
+    "mcu1": {
+      "props": {
+        "Unique ID": "mcu1",
+        "Designator": "U1",
+        "DeviceName": "STM32G030F6P6",
+        "Value": "STM32G030F6P6",
+        "FootprintName": "TSSOP-20",
+        "Symbol": "symbol-mcu"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "PB8", "net": "I2C1_SCL" },
+        "2": { "number": "2", "name": "PB9", "net": "I2C1_SDA" },
+        "3": { "number": "3", "name": "PA2", "net": "BTN_SENSE" },
+        "4": { "number": "4", "name": "PB1", "net": "LED_CTRL" },
+        "5": { "number": "5", "name": "VDD", "net": "3V3" },
+        "6": { "number": "6", "name": "VSS", "net": "GND" }
+      }
+    },
+    "sensor1": {
+      "props": {
+        "Unique ID": "sensor1",
+        "Designator": "U2",
+        "DeviceName": "BME280",
+        "Value": "BME280",
+        "FootprintName": "LGA-8",
+        "Symbol": "symbol-bme280",
+        "I2C Address": "0x77"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "VDD", "net": "3V3" },
+        "2": { "number": "2", "name": "GND", "net": "GND" },
+        "3": { "number": "3", "name": "SCL", "net": "I2C1_SCL" },
+        "4": { "number": "4", "name": "SDA", "net": "I2C1_SDA" }
+      }
+    },
+    "display1": {
+      "props": {
+        "Unique ID": "display1",
+        "Designator": "U3",
+        "DeviceName": "SSD1306",
+        "Value": "0.96 OLED",
+        "FootprintName": "OLED-4PIN",
+        "Symbol": "symbol-oled",
+        "I2C Address": "0x3C"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "VCC", "net": "3V3" },
+        "2": { "number": "2", "name": "GND", "net": "GND" },
+        "3": { "number": "3", "name": "SCL", "net": "I2C1_SCL" },
+        "4": { "number": "4", "name": "SDA", "net": "I2C1_SDA" }
+      }
+    },
+    "led1": {
+      "props": {
+        "Unique ID": "led1",
+        "Designator": "D1",
+        "DeviceName": "LED_0603",
+        "Value": "Red",
+        "FootprintName": "LED0603",
+        "Symbol": "symbol-led",
+        "Active Level": "low"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "A", "net": "LED_CTRL" },
+        "2": { "number": "2", "name": "K", "net": "GND" }
+      }
+    },
+    "button1": {
+      "props": {
+        "Unique ID": "button1",
+        "Designator": "SW1",
+        "DeviceName": "SW_Push",
+        "Value": "KEY",
+        "FootprintName": "SW-SMD",
+        "Symbol": "symbol-button",
+        "Active Level": "high"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "1", "net": "BTN_SENSE" },
+        "2": { "number": "2", "name": "2", "net": "GND" }
+      }
+    },
+    "pullup1": {
+      "props": {
+        "Unique ID": "pullup1",
+        "Designator": "R1",
+        "DeviceName": "Res_0603",
+        "Value": "10K",
+        "FootprintName": "R0603",
+        "Symbol": "symbol-resistor"
+      },
+      "pinInfoMap": {
+        "1": { "number": "1", "name": "1", "net": "BTN_SENSE" },
+        "2": { "number": "2", "name": "2", "net": "3V3" }
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { buildBoardContract } from "./board-contract.js";
 import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
+import { analyzeEco, formatEcoSummary } from "./eco.js";
 import {
   generateStm32HalBoardHeader,
   generateStm32HalBoardInit,
@@ -18,16 +19,23 @@ const USAGE = `PIN2CODE 0.1.0
 Usage:
   pin2code inspect <project-dir | netlist-file> [options]
   pin2code generate <project-dir | netlist-file | contract-json> [options]
+  pin2code eco <old-project-or-contract> <new-project-or-contract> [options]
   pin2code --help
   pin2code --version
 
 Commands:
   inspect   Read a JLCEDA netlist and print a Board Contract as JSON.
   generate  Generate firmware source files from board facts.
+  eco       Compare two board contracts and report code impact.
 
 Options for inspect:
   --schematic <name>   Select a schematic when inspecting an .eprj3 project.
   --page <name>        Select a schematic page.
+
+Options for eco:
+  --generated-root <dir> Scan generated or handwritten source files for impact.
+  --output <file>        Write the ECO report as JSON.
+  --summary              Print a human-readable impact summary.
   --output <file>      Write the Board Contract to a file.
   --compact            Print compact JSON instead of formatted JSON.
   --summary            Print a human-readable board summary.
@@ -44,6 +52,7 @@ Examples:
   pin2code inspect fixtures/board-contract/minimal-netlist.json
   pin2code inspect "C:/boards/example.eprj3" --page P1 --output board.json
   pin2code generate board-contract.json --target stm32-hal --output-dir generated
+  pin2code eco old.json new.json --generated-root generated --summary
 `;
 
 function failUsage(message) {
@@ -380,6 +389,98 @@ async function generate(args) {
   );
 }
 
+function parseEcoArgs(args) {
+  const options = {
+    inputs: [],
+    generatedRoot: null,
+    output: null,
+    summary: false,
+    compact: false,
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--help" || argument === "-h") {
+      options.help = true;
+      continue;
+    }
+    if (argument === "--summary") {
+      options.summary = true;
+      continue;
+    }
+    if (argument === "--compact") {
+      options.compact = true;
+      continue;
+    }
+    if (
+      argument === "--generated-root" ||
+      argument === "--output"
+    ) {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) {
+        failUsage(`${argument} requires a value`);
+      }
+      index += 1;
+      if (argument === "--generated-root") options.generatedRoot = value;
+      if (argument === "--output") options.output = value;
+      continue;
+    }
+    if (argument.startsWith("-")) {
+      failUsage(`Unknown option: ${argument}`);
+    }
+    options.inputs.push(argument);
+  }
+
+  if (!options.help && options.inputs.length !== 2) {
+    failUsage("eco requires old and new board inputs");
+  }
+  return options;
+}
+
+async function eco(args) {
+  const options = parseEcoArgs(args);
+  if (options.help) {
+    process.stdout.write(USAGE);
+    return;
+  }
+
+  const [oldInput, newInput] = options.inputs;
+  const oldContract = await loadBoardContract(oldInput, {});
+  const newContract = await loadBoardContract(newInput, {});
+  const report = await analyzeEco(oldContract, newContract, {
+    generatedRoot: options.generatedRoot
+      ? resolve(options.generatedRoot)
+      : null,
+  });
+
+  if (options.summary) {
+    const summary = formatEcoSummary(report);
+    if (options.output) {
+      const outputPath = resolve(options.output);
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, summary, "utf8");
+      process.stderr.write(`ECO summary written to ${outputPath}\n`);
+    } else {
+      process.stdout.write(summary);
+    }
+    return;
+  }
+
+  const json = JSON.stringify(
+    report,
+    null,
+    options.compact ? 0 : 2,
+  );
+  if (options.output) {
+    const outputPath = resolve(options.output);
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, `${json}\n`, "utf8");
+    process.stderr.write(`ECO report written to ${outputPath}\n`);
+  } else {
+    process.stdout.write(`${json}\n`);
+  }
+}
+
 async function main(argv) {
   const [command, ...args] = argv;
 
@@ -397,6 +498,10 @@ async function main(argv) {
   }
   if (command === "generate") {
     await generate(args);
+    return;
+  }
+  if (command === "eco") {
+    await eco(args);
     return;
   }
 

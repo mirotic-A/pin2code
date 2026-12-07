@@ -1399,3 +1399,148 @@ fail 0
 
 - **D-41**：I²C TIMINGR 必须由经过验证的目标时钟配置提供，仓库不得提交猜测值。
 - **D-42**：生成器可以生成完整 `HAL_I2C_Init()`，但缺少 timing 时必须编译失败。
+
+---
+
+## D17 · 2026-12-07 · ECO 改版影响分析
+
+### 一、新增命令
+
+```powershell
+node src/cli.js eco `
+  <旧工程或旧契约> `
+  <新工程或新契约> `
+  --generated-root <源代码目录> `
+  --summary
+```
+
+输出 JSON：
+
+```powershell
+node src/cli.js eco old.json new.json `
+  --generated-root generated `
+  --output artifacts/eco/eco-report.json
+```
+
+### 二、语义比较范围
+
+- MCU 型号和元件角色；
+- 元件增加、删除、型号、值和封装变化；
+- I²C 控制器、SCL/SDA 网络、MCU 引脚和设备地址；
+- 按键/LED 网络、MCU 引脚和有效电平；
+- 电源轨类别与标称电压。
+
+### 三、代码影响定位
+
+扫描 `.c/.h/.cpp/.hpp/.py/.rs/.js/.ts` 文件，结合以下线索定位准确行号：
+
+- PIN2CODE 生成宏，例如 `BOARD_LED_D1_`；
+- 旧版宏命名，例如 `BOARD_I2C1_`；
+- 旧端口和旧引脚组合，例如 `GPIOA` + `GPIO_PIN_1`。
+
+每一项变更输出：
+
+```text
+change id
+severity
+contract path
+before / after
+requiresRegeneration
+actions
+affected file and line
+source line
+```
+
+### 四、实际演示
+
+旧板：
+
+```text
+LED = PA1, high active
+BUTTON = PA0, low active
+I2C1 = PB6/PB7
+BME280 = 0x76
+```
+
+新板：
+
+```text
+LED = PB1, low active
+BUTTON = PA2, high active
+I2C1 = PB8/PB9
+BME280 = 0x77
+```
+
+命令：
+
+```powershell
+node src/cli.js eco `
+  fixtures/board-contract/mcu-sensor-netlist.json `
+  fixtures/board-contract/mcu-sensor-netlist-v2.json `
+  --generated-root fixtures/eco/legacy `
+  --summary `
+  --output artifacts/eco/eco-summary.txt
+```
+
+结果：
+
+```text
+Changes: 7; breaking: 7
+Affected files: 2; lines: 11
+```
+
+重点命中：
+
+```text
+board.h:12  #define BOARD_LED_PIN GPIO_PIN_1
+main.c:4    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);
+board.h:6   #define BOARD_I2C1_SCL_PORT GPIOB
+board.h:7   #define BOARD_I2C1_SCL_PIN GPIO_PIN_6
+```
+
+这直接说明：
+
+1. 生成的头文件必须更新；
+2. 手写 `main.c` 中的旧 LED 初始化已经失效；
+3. I²C 初始化也需要重新生成。
+
+固定产物：
+
+```text
+artifacts/eco/eco-summary.txt
+artifacts/eco/eco-report.json
+```
+
+### 五、自动化测试
+
+```text
+tests 29
+pass 29
+fail 0
+```
+
+新增覆盖：
+
+- GPIO 引脚和有效电平变化；
+- I²C SCL/SDA 引脚变化；
+- I²C 设备地址变化；
+- 精确文件和行号定位；
+- CLI JSON 与人类可读摘要；
+- 同时识别新宏和旧版宏命名。
+
+### 六、当前限制
+
+当前使用词法扫描，能定位：
+
+- 直接引用旧宏；
+- 同一行中的旧端口/旧引脚组合；
+- 常见旧版命名。
+
+尚不能完整理解跨多行初始化、宏展开后的等价代码或复杂 C 表达式。
+后续应接入 Clang AST 或 clangd 分析。
+
+### 七、新增决策
+
+- **D-43**：ECO 必须输出精确文件、行号和原始代码行，不能只给自然语言结论。
+- **D-44**：ECO 分析必须区分 breaking、warning 和 additive。
+- **D-45**：当前词法扫描是第一阶段；跨行和多层宏影响由后续 AST 分析解决。

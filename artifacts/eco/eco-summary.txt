@@ -1,0 +1,62 @@
+PIN2CODE ECO Impact
+===================
+Changes: 7; breaking: 7; warnings: 0; additive: 0
+Affected files: 2; lines: 11
+
+1. [BREAKING] D1 led activeLevel changed: high -> low
+   semantics.gpio.D1.activeLevel
+   Action: Regenerate board header and GPIO initialization
+   Action: Update or remove manual GPIO initialization using the old pin
+   board.h:11  #define BOARD_LED_PORT GPIOA
+   board.h:12  #define BOARD_LED_PIN GPIO_PIN_1
+   board.h:13  #define BOARD_LED_ACTIVE_LOW 0
+   main.c:4  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);
+
+2. [BREAKING] SW1 button activeLevel changed: low -> high
+   semantics.gpio.SW1.activeLevel
+   Action: Regenerate board header and GPIO initialization
+   Action: Update or remove manual GPIO initialization using the old pin
+   board.h:15  #define BOARD_BUTTON_PORT GPIOA
+   board.h:16  #define BOARD_BUTTON_PIN GPIO_PIN_0
+   board.h:17  #define BOARD_BUTTON_ACTIVE_LOW 1
+
+3. [BREAKING] D1 led mcuPin changed: PA1 -> PB1
+   semantics.gpio.D1.mcuPin
+   Action: Regenerate board header and GPIO initialization
+   Action: Update or remove manual GPIO initialization using the old pin
+   board.h:11  #define BOARD_LED_PORT GPIOA
+   board.h:12  #define BOARD_LED_PIN GPIO_PIN_1
+   board.h:13  #define BOARD_LED_ACTIVE_LOW 0
+   main.c:4  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET);
+
+4. [BREAKING] SW1 button mcuPin changed: PA0 -> PA2
+   semantics.gpio.SW1.mcuPin
+   Action: Regenerate board header and GPIO initialization
+   Action: Update or remove manual GPIO initialization using the old pin
+   board.h:15  #define BOARD_BUTTON_PORT GPIOA
+   board.h:16  #define BOARD_BUTTON_PIN GPIO_PIN_0
+   board.h:17  #define BOARD_BUTTON_ACTIVE_LOW 1
+
+5. [BREAKING] U2 I2C address changed: 0x76 -> 0x77
+   semantics.buses.I2C1.endpoints.U2.address
+   Action: Regenerate I2C address macros
+   Action: Review driver initialization that caches the old address
+
+6. [BREAKING] I2C1 SCL MCU pin changed: PB6 -> PB8
+   semantics.buses.I2C1.SCL MCU pin
+   Action: Regenerate I2C pin initialization
+   Action: Rebuild all drivers bound to this controller
+   board.h:6  #define BOARD_I2C1_SCL_PORT GPIOB
+   board.h:7  #define BOARD_I2C1_SCL_PIN GPIO_PIN_6
+   board.h:8  #define BOARD_I2C1_SDA_PORT GPIOB
+   board.h:9  #define BOARD_I2C1_SDA_PIN GPIO_PIN_7
+
+7. [BREAKING] I2C1 SDA MCU pin changed: PB7 -> PB9
+   semantics.buses.I2C1.SDA MCU pin
+   Action: Regenerate I2C pin initialization
+   Action: Rebuild all drivers bound to this controller
+   board.h:6  #define BOARD_I2C1_SCL_PORT GPIOB
+   board.h:7  #define BOARD_I2C1_SCL_PIN GPIO_PIN_6
+   board.h:8  #define BOARD_I2C1_SDA_PORT GPIOB
+   board.h:9  #define BOARD_I2C1_SDA_PIN GPIO_PIN_7
+

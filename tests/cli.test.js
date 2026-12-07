@@ -160,3 +160,37 @@ test("generate writes an STM32 HAL board header", async () => {
     await rm(outputDirectory, { recursive: true, force: true });
   }
 });
+
+test("eco prints file and line impact for two contracts", async () => {
+  const oldFixture = join(
+    projectDirectory,
+    "fixtures",
+    "board-contract",
+    "mcu-sensor-netlist.json",
+  );
+  const newFixture = join(
+    projectDirectory,
+    "fixtures",
+    "board-contract",
+    "mcu-sensor-netlist-v2.json",
+  );
+  const generatedRoot = join(
+    projectDirectory,
+    "fixtures",
+    "eco",
+    "legacy",
+  );
+  const result = await runCli([
+    "eco",
+    oldFixture,
+    newFixture,
+    "--generated-root",
+    generatedRoot,
+    "--summary",
+  ]);
+
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /PIN2CODE ECO Impact/);
+  assert.match(result.stdout, /board\.h:12/);
+  assert.match(result.stdout, /main\.c:4/);
+});

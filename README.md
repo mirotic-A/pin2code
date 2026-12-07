@@ -26,6 +26,7 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 - 识别 I²C 总线的 SCL/SDA、MCU 引脚、端点、地址和证据；
 - 识别按键/LED GPIO、有效电平及 3V3/GND 电源轨；
 - 从 Board Contract 生成 STM32 HAL 板级头文件；
+- 比较旧/新 Board Contract，分析 ECO 改版影响并定位源代码行；
 - 使用真实网表样本运行自动化测试。
 - 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
 - 建立公开 GitHub 仓库和连续开发提交。
@@ -104,6 +105,29 @@ profiles/devices/stm32g030f6p6.json
 
 第一版不会猜测 I²C 时序或时钟树。未通过 `--i2c-timing` 提供验证过的
 `TIMINGR` 数值时，`pin2code_i2c.c` 会主动触发编译错误，防止错误时序进入实板。
+
+## 改版影响分析（ECO）
+
+比较旧、新板级版本，并扫描现有代码：
+
+```powershell
+node src/cli.js eco `
+  old-contract.json `
+  new-contract.json `
+  --generated-root generated/stm32-hal `
+  --summary
+```
+
+输出包括：
+
+- 破坏性、警告和新增变更；
+- MCU、I²C、GPIO、地址和电源变化；
+- 受影响的文件与准确行号；
+- 是否必须重新生成代码；
+- 修复建议。
+
+当前扫描器识别 PIN2CODE 生成宏、旧端口/引脚组合和常见旧版宏命名。
+后续可接入 C AST 分析，进一步识别跨多行的手写初始化逻辑。
 
 ## Board Contract
 
