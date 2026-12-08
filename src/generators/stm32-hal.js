@@ -1,3 +1,5 @@
+import { assertBoardCanGenerate } from '../board-validation.js';
+
 export class BoardGenerationError extends Error {
   constructor(code, message, details = undefined) {
     super(message);
@@ -89,6 +91,7 @@ function validateContract(contract) {
     );
   }
 
+  assertBoardCanGenerate(contract);
   const mcus = (contract.components ?? []).filter(
     (component) => component.role === "mcu",
   );

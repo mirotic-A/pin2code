@@ -31,7 +31,107 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 - 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
 - 建立公开 GitHub 仓库和连续开发提交。
 
-目前尚未实现代码生成、模型接入和 Agent 工具循环，这些属于下一阶段。
+已实现模板式代码生成和第一版 Agent 工具循环，提供 DeepSeek、OpenAI、千问的
+Chat Completions 工具调用适配。已通过 56 项本地测试；2026-12-08 使用 DeepSeek
+官方 `deepseek-flash` 完成生成、缺少 MCU、ECO 三个真实 API 案例的自动检查。
+OpenAI/千问尚未实测，目标 MCU 完整工程编译、自动修复、烧录和实板验收尚未完成。
+模型自然语言回答仍需审阅，自动检查通过不等于完整工程验收。
+
+## Agent 最小闭环
+
+模型根据自然语言任务调用 `inspect_board`、`generate_firmware` 和 `analyze_eco`。
+启动时先提取板级事实，避免模型在没有工程证据时回答。输出只写入本次运行的新目录。
+模型不能自行指定文件路径、执行 Shell、修改时钟或猜测 I²C 时序。
+
+此版本生成的是现有固定应用模板，不支持任意自然语言需求自动编程。
+ECO 工具目前输出影响分析，不自动修改旧固件。运行状态 `answered` 仅表示模型已回答，
+不代表需求全部实现；编译、烧录、实板验证状态独立记录，当前均为 `false`。
+
+### 本地配置
+
+在运行终端配置环境变量（不要把密钥写进命令参数或提交到 Git）：
+
+| `--provider` | 密钥环境变量 | API 基础地址 |
+| --- | --- | --- |
+| `deepseek` | `DEEPSEEK_API_KEY` | 默认 `https://api.deepseek.com` |
+| `openai` | `OPENAI_API_KEY` | 默认 `https://api.openai.com/v1` |
+| `qwen` | `DASHSCOPE_API_KEY` | 必须按百炼控制台的地区/工作空间配置 |
+
+通过 `--base-url` 或 `DEEPSEEK_BASE_URL` / `OPENAI_BASE_URL` / `QWEN_BASE_URL`
+覆盖基础地址。地址应截止到 API 基础路径，不包含 `/chat/completions`，并使用 HTTPS。
+`--model` 必须填写账户可用且支持工具调用的模型 ID，不默认选择模型。
+`.env` 文件不会自动加载；可以使用 Node 的 `--env-file` 参数显式加载本地配置。
+
+PowerShell 7 可以用隐藏输入设置密钥：
+
+```powershell
+$env:DEEPSEEK_API_KEY = Read-Host "DeepSeek API Key" -MaskInput
+```
+
+运行会将任务描述、板级约束和工具结果发送到所配置的模型服务。
+`run.json` 保存任务、输入路径、模型返回的模型标识、用量、工具调用及错误，
+`board.json` 保存本次板级事实。日志不保存认证请求头，并过滤当前使用的 API Key；
+工程内容和模型回答仍可能包含项目资料，公开前应检查。
+
+### 三个验收场景
+
+#### DeepSeek 官方平台快速启动
+
+1. 将 `.env.example` 复制为仓库根目录的 `.env`，本地填写 `DEEPSEEK_API_KEY`。
+   不要覆盖已有 `.env`。模板使用 `deepseek-flash`，依据 2026-12-08 查询的
+   [官方模型列表](https://api-docs.deepseek.com/quick_start/pricing/)；可修改 `DEEPSEEK_MODEL`。
+2. 执行 `npm run deepseek:check`：仅检查本地配置，不联网、不打印密钥，
+   通过不代表密钥有效、账户有余额或 API 已连接。
+3. 执行 `npm run deepseek:smoke`：真实调用 API，运行一个生成案例，会产生 API 用量。
+4. 执行 `npm run deepseek:acceptance`：真实调用 API，依次运行有效电平冲突和下述三个案例。
+
+这些专用命令自动加载根目录 `.env`，已有进程环境变量优先。
+每次验收创建 `agent-runs/acceptance-*/summary.json`，包含各案例自动检查、输入文件
+SHA-256 和对应运行目录；底层 `run.json` 包含模型返回标识和用量。
+自动检查依据生成文件、工具错误和 ECO 变化/代码行号，不依据模型自报成功。
+最终回答是否准确仍需人工核对，不把这些检查等同于目标编译或完整工程验收。
+默认网表仍为 STM32G030 fixture；F411 实板适配尚未实现。
+
+新增有效电平冲突案例可单独运行：
+
+```powershell
+node src/agent/deepseek.js --case polarity-conflict
+```
+
+预期：读取 v2 网表，报告 D1、SW1 的 `GPIO_ACTIVE_LEVEL_CONFLICT`，生成工具返回
+`BOARD_DIAGNOSTICS_ERROR` 和引脚/网络证据，不写固件，不自动更改原理图属性。
+该新增案例于 2026-12-08 通过真实 DeepSeek `deepseek-flash` 自动检查，审阅确认回答
+引用 D1/SW1 接线证据并正确说明阻断；运行目录只含记录，没有生成固件。
+此前三案例的 API 实测属于新增规则前的版本，尚未在同一最终版本上整组重测四案例。
+
+在仓库根目录运行，替换 `MODEL_ID`。以下命令是真实 API 运行入口，
+并不表示已经完成厂商实测。切换三家厂商时保持代码版本、输入、任务和配置一致。
+
+1. 正常生成：预期生成板级文件和现有传感器应用模板，明确报告未编译。
+
+```powershell
+node src/cli.js agent fixtures/board-contract/mcu-sensor-netlist.json --provider deepseek --model MODEL_ID --task "生成现有温湿度显示应用模板，列出缺失配置和验证状态" --output-dir agent-runs
+```
+
+2. 缺失条件：输入仅含电阻的真实网表，预期说明缺少 MCU，不能宣称生成成功。
+
+```powershell
+node src/cli.js agent fixtures/board-contract/minimal-netlist.json --provider deepseek --model MODEL_ID --task "尝试生成 STM32 固件；若条件不足，说明缺少什么，不要猜测" --output-dir agent-runs
+```
+
+3. 硬件改版：预期调用 ECO，报告引脚、电平或地址变化；不宣称已经迁移固件。
+
+```powershell
+node src/cli.js agent fixtures/board-contract/mcu-sensor-netlist-v2.json --previous fixtures/board-contract/mcu-sensor-netlist.json --generated-root fixtures/eco/legacy --provider deepseek --model MODEL_ID --task "分析这次硬件改版影响哪些代码，列出后续修复步骤" --output-dir agent-runs
+```
+
+I²C TIMINGR 只能通过用户提供的 `--i2c-timing I2C1=<已验证值>` 设置；不提供时，
+生成代码保留编译阻断，防止把未验证时序带到实板。可用 `--max-steps 8` 设置模型轮次上限
+（范围 1–30）。网络请求和工具执行均有超时。失败或超限时退出码为 1，并保留运行记录。
+
+协议参考：[DeepSeek 工具调用](https://api-docs.deepseek.com/guides/tool_calls/)、
+[OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)、
+[千问兼容接口](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)。
 
 ## 核心链路
 
@@ -192,6 +292,19 @@ node src/cli.js eco `
 - I²C 地址只读取工程属性，不使用芯片默认地址猜测；
 - 按键和 LED 的有效电平只读取工程属性，缺失时保持 `null` 并告警；
 - I²C 总线必须能看到 SCL、SDA 和 MCU 侧引脚，否则降低置信度。
+
+### 有效电平一致性检查
+
+对两个引脚的 LED（明确标注 A/K 或 Anode/Cathode）和 `SW_Push` 常开按键，
+当信号网直连唯一 MCU 引脚、另一端连接已识别电源轨时，核对声明的有效电平。
+冲突产生 error 诊断，保留原始声明及接线证据，GPIO 置信度降为 low。
+CLI 和 Agent 在写入固件前拒绝生成，并重新检查旧版保存的 Board Contract，
+不能仅删除诊断或把错误计数清零来绕过接线核对。ECO 仍可分析错误板，以协助定位修改。
+
+规则不穿越电阻或晶体管，不推断多脚 LED、智能灯珠、未知开关模块和间接接线。
+声明缺失时仍告警，不能用推断值自动补齐。此项检查不代替封装引脚核对、
+限流电阻检查、电压兼容检查或实板电气验收。
+v2 fixture 保留其两处矛盾，兼用于 ECO 和异常处理测试，不应作为可直接制板的参考电路。
 
 生成入口：
 

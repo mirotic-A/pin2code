@@ -251,6 +251,9 @@ export function generateApplication(contract) {
       bme280: dependencies.bme.endpoint.designator,
       display: dependencies.display.endpoint.designator,
       refreshPeriodMs: 1000,
+      buttonDebounceMs: 20,
+      buttonAction: "press-edge-next-page",
+      behaviorSource: "fixed-template",
       pages: 2,
     },
   };

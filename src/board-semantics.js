@@ -379,6 +379,55 @@ function inferGpio(components, nets, componentsById, diagnostics) {
   return signals.sort((left, right) => compareText(left.id, right.id));
 }
 
+// Deliberately narrow: two-terminal LEDs and normally-open SW_Push symbols,
+// directly connected to one MCU pin and one named supply rail. No traversal
+// through transistors, modules, resistors or other unverified circuitry.
+export function findGpioPolarityConflicts({ components, nets }) {
+  const rails = new Map(classifyPowerNets(nets).map(rail => [rail.name, rail]));
+  const netsByName = new Map(nets.map(net => [net.name, net]));
+  const componentsById = new Map(components.map(component => [component.id, component]));
+  const conflicts = [];
+  for (const component of components) {
+    const declared = activeLevelFromProperties(component.properties ?? {});
+    if (!declared || component.pins.length !== 2) continue;
+    const signalPins = component.pins.filter(pin => pin.net && !rails.has(pin.net));
+    if (signalPins.length !== 1) continue;
+    const signal = signalPins[0];
+    const other = component.pins.find(pin => pin !== signal);
+    const rail = rails.get(other.net);
+    const net = netsByName.get(signal.net);
+    if (!rail || !net || findMcuPins(net, componentsById).length !== 1) continue;
+    let expected = null;
+    let rule = null;
+    if (component.role === 'led') {
+      if (/^(A|ANODE)$/i.test(signal.pinName) && /^(K|CATHODE)$/i.test(other.pinName) && rail.category === 'ground') {
+        expected = 'high'; rule = 'led-cathode-ground';
+      } else if (/^(K|CATHODE)$/i.test(signal.pinName) && /^(A|ANODE)$/i.test(other.pinName) && rail.category === 'positive') {
+        expected = 'low'; rule = 'led-anode-supply';
+      }
+    } else if (component.role === 'button' && /^SW_Push$/i.test(component.device ?? '')) {
+      // SW_Push describes a normally-open momentary contact. Other switch
+      // symbols may be NC or modules; their pressed polarity is not inferred.
+      expected = rail.category === 'ground' ? 'low' : rail.category === 'positive' ? 'high' : null;
+      rule = 'normally-open-button-to-rail';
+    }
+    if (!expected || expected === declared) continue;
+    conflicts.push({
+      severity: 'error', code: 'GPIO_ACTIVE_LEVEL_CONFLICT',
+      message: `${component.designator ?? component.id}: declared active level ${declared} conflicts with direct wiring (${expected})`,
+      componentId: component.id, designator: component.designator,
+      net: signal.net, declaredActiveLevel: declared, expectedActiveLevel: expected,
+      evidence: {
+        rule, properties: component.properties,
+        signalPin: { ...signal }, railPin: { ...other },
+        rail: { name: rail.name, category: rail.category },
+        mcuPins: findMcuPins(net, componentsById),
+      },
+    });
+  }
+  return conflicts;
+}
+
 export function inferBoardSemantics({
   components,
   nets,
@@ -421,6 +470,11 @@ export function inferBoardSemantics({
     diagnostics,
   );
   const powerRails = classifyPowerNets(nets);
+  const conflicts = findGpioPolarityConflicts({ components: enrichedComponents, nets });
+  diagnostics.push(...conflicts);
+  for (const signal of gpio) {
+    if (conflicts.some(item => item.componentId === signal.componentId)) signal.confidence = 'low';
+  }
 
   return {
     components: enrichedComponents,

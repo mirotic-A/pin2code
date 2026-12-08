@@ -44,6 +44,7 @@ test("generates a two-page sensor application loop", async () => {
   assert.match(application.source, /PAGE 1\/2/);
   assert.match(application.source, /PAGE 2\/2/);
   assert.equal(application.report.refreshPeriodMs, 1000);
+  assert.equal(application.report.buttonDebounceMs, 20);
   assert.equal(application.report.pages, 2);
 });
 

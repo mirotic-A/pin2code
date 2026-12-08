@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildBoardContract } from "./board-contract.js";
+import { assertBoardCanGenerate } from "./board-validation.js";
 import { formatBoardSummary } from "./board-summary.js";
 import { captureNetlistFromProject } from "./eda-client.js";
 import { analyzeEco, formatEcoSummary } from "./eco.js";
@@ -29,6 +30,7 @@ Usage:
   pin2code inspect <project-dir | netlist-file> [options]
   pin2code generate <project-dir | netlist-file | contract-json> [options]
   pin2code eco <old-project-or-contract> <new-project-or-contract> [options]
+  pin2code agent <project-or-netlist> --task <text> --provider <name> --model <id> --output-dir <dir>
   pin2code --help
   pin2code --version
 
@@ -36,6 +38,7 @@ Commands:
   inspect   Read a JLCEDA netlist and print a Board Contract as JSON.
   generate  Generate firmware source files from board facts.
   eco       Compare two board contracts and report code impact.
+  agent     Run a model-driven tool loop. See: pin2code agent --help
 
 Options for inspect:
   --schematic <name>   Select a schematic when inspecting an .eprj3 project.
@@ -161,7 +164,7 @@ async function loadInspection(input, options) {
   };
 }
 
-async function loadBoardContract(input, options) {
+export async function loadBoardContract(input, options = {}) {
   const absoluteInput = resolve(input);
   const info = await pathInfo(absoluteInput);
 
@@ -348,6 +351,7 @@ async function generate(args) {
   }
 
   const contract = await loadBoardContract(options.input, options);
+  assertBoardCanGenerate(contract);
   const profile = await loadDeviceProfile(contract, options.profilePath);
   const header = generateStm32HalBoardHeader(contract, { profile });
   const boardInit = generateStm32HalBoardInit(contract, profile);
@@ -559,6 +563,12 @@ async function eco(args) {
 async function main(argv) {
   const [command, ...args] = argv;
 
+  if (command === "agent") {
+    const { agentCommand } = await import("./agent/runner.js");
+    await agentCommand(args);
+    return;
+  }
+
   if (!command || command === "--help" || command === "-h" || command === "help") {
     process.stdout.write(USAGE);
     return;
@@ -583,7 +593,7 @@ async function main(argv) {
   failUsage(`Unknown command: ${command}`);
 }
 
-main(process.argv.slice(2)).catch((error) => {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((error) => {
   const exitCode = error?.exitCode ?? 1;
   const payload = {
     ok: false,

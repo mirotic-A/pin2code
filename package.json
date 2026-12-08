@@ -11,7 +11,11 @@
     "test": "node --test",
     "inspect": "node src/cli.js inspect",
     "generate": "node src/cli.js generate",
-    "eco": "node src/cli.js eco"
+    "eco": "node src/cli.js eco",
+    "agent": "node src/cli.js agent",
+    "deepseek:check": "node src/agent/deepseek.js --check",
+    "deepseek:smoke": "node src/agent/deepseek.js --case generate",
+    "deepseek:acceptance": "node src/agent/deepseek.js --case all"
   },
   "engines": {
     "node": ">=22"
