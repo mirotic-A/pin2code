@@ -279,18 +279,23 @@ launching environment may set (it decides how this process starts, where its
 code and instructions load from, or how it reaches the network)
 ```
 
-原因：DSH 为防止仓库携带网络配置，拒绝从**项目级 `.env`** 读取 `*_BASE_URL` 这类
-启动期变量。而本项目的 `.env` 恰好写了 `DEEPSEEK_BASE_URL=https://api.deepseek.com`。
+原因：DSH 拒绝从**项目级 `.env`** 读取 `*_BASE_URL` 这类启动期变量（防止仓库携带网络配置）。
+而本项目的 `.env` 恰好写了 `DEEPSEEK_BASE_URL=https://api.deepseek.com`。
 
-**实测有效的三个解法（任选其一）：**
+**实测结论：只有一种解法有效——把那一行从项目 `.env` 里删掉。**
 
-1. **删掉 `.env` 里的 `DEEPSEEK_BASE_URL` 那一行**——它本来就是 provider 的默认值，
-   纯冗余。已验证删掉后 `dsh headless` 正常跑通。（推荐，最省事）
-2. 改成 `export DEEPSEEK_BASE_URL=...`（在启动 DSH 的 shell 环境里导出，不写进文件）
-3. 把它放进 `D:\deepseek\dsh\.env`（跟随 DSH_HOME，不随仓库走）
+| 尝试 | 结果 |
+|---|---|
+| 只删 `.env` 里的 `DEEPSEEK_BASE_URL` 行 | ✅ **成功**，`dsh headless` 正常返回 |
+| 先 `export DEEPSEEK_BASE_URL=...` | ❌ 仍然报错（它检查的是文件本身） |
+| 把变量写进 `D:\deepseek\dsh\.env` | ❌ 仍然报错（同上） |
 
-> 注意：`.env` 本身已被 `.gitignore` 忽略，**不会进版本库**，所以这个坑只影响
-> 本机直接把 DSH 开在这个目录的情况。`codex exec` 不受影响，已实测正常。
+所以：**删掉那一行**。它本来就是 DeepSeek provider 的默认值，纯冗余，删了不影响
+`pin2code` 自己的任何功能。同理，如果你日后配了 `DEEPSEEK_MODEL` 之外的其他 `*_BASE_URL`，
+也要从 `.env` 里挪走。
+
+> `.env` 已被 `.gitignore` 忽略，不会进版本库，这个坑只影响本机把 DSH 开在此目录的情况。
+> **`codex exec` 不受影响，已实测正常。**
 
 ### 两个 CLI 的非交互入口（已实测可用，2026-12-10）
 
@@ -349,7 +354,7 @@ Codex 的会话可以续：`codex exec resume --last "接着上面的方案开�
 
 ```powershell
 cd D:\GPTData\pin2code
-# 注意：如果报 .env 的错，先按第 7 节「本地跑 DSH 的一个坑」处理
+# 前提：已按第 7 节「本地跑 DSH 的一个坑」把 .env 里的 DEEPSEEK_BASE_URL 删掉
 dsh --profile headless --permission-mode read-only "读取 HANDOFF.md 和第 4 节，只输出 OLED 排查方案和 F103 适配评估，不要改文件"
 ```
 
