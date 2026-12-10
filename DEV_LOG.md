@@ -2152,3 +2152,81 @@ D:\EDAproject\hw-test-weact-f411-derived
 - 文件系统核对仅有 `summary.json`、`board.json`、`run.json`，没有固件文件。
 - 本次审阅仅确认异常处理与记录一致，不验证 fixture 的真实封装引脚、电气完整性或实板功能。
 - 四案例尚未在最终同一版本上整组重测；此前三案例成绩仍保留为历史记录。
+
+## D30 · 2026-12-09 · 用户 F103 板只读连接验证
+
+- 用户已有 Type-C STM32F103C8T6 核心板与 ST-Link，沿用其已验证的接线。
+- Windows PnP 报告 STM32 STLink 状态 OK；Keil ST-Link 驱动已存在。
+- 本机未发现独立调试 CLI，在工作目录下载 OpenOCD 官方推荐的 xPack 便携发行版 0.12.0-7。
+- 下载包 SHA256 与发布方校验值一致：`6bfd3c97135aafef8affc9af1acf34fd0e2b9ca26044506f6abd7f95b7630052`。
+- SWD 100kHz 连接成功：STLINK V2J37S7，探针报告目标电压 3.271276V；Cortex-M3 r1p1。
+- SWD DPIDR = `0x1BA01477`；读取 `0xE0042000` 得 `0x00006410`。
+- 读取 16 位 Flash 容量寄存器 `0x1FFFF7E0` 得 `0x0040`，报告容量 64KB。
+- 连接前将 stm32f1x.cpu 的 examine-end 回调置空，避免默认脚本修改 DBGMCU_CR；reset_config none，关闭 GDB/TCL/Telnet 端口。
+- 只执行 init、mdw、mdh、shutdown；没有调用 halt/reset/program/erase，没有更新驱动或 ST-Link 固件。
+- 原始日志：`D:/GPTData/2026-12-08/n-h/work/openocd/probe-2026-12-09.log`。
+- 当前仅验证调试链路，未读取或备份用户程序，未完成 F103 代码适配、编译或实板功能验收。
+- 首块实物目标调整为用户已有 F103C8T6；F411 为后续可选扩展，不是已支持目标。
+
+## D31 · 2026-12-09 · F103 独立启动工程编译通过
+
+- 新增 firmware/f103-smoke：C 主程序、启动向量、64KB Flash/20KB RAM scatter 文件和 PowerShell 编译脚本。
+- 使用本机 ARM Compiler 5.06 update 5 build 528 与 MicroLIB；不改动用户已有教程工程。
+- 默认 HSI 8MHz、SysTick 轮询；heartbeat 每约 500ms 增加，PC13 以 2MHz 开漏交替拉低/释放。
+- PC13 仅为候选板载 LED 脚，未确认实物线路；旧教程程序使用 PA0，不能用于确认 PC13。
+- 首轮汇编的 REPT 语法不被 ARMASM 接受，改为 WHILE/WEND 后编译链接导出成功。
+- BIN 548 字节，RAM 1032 字节含栈；SP=0x20000408，复位向量=0x08000145。
+- BIN SHA256：cf2f995b80692593fc1bafc3d4bff0d88485dba7e96ca67ba2b8ce691c52b75a。
+- 原有 56 项 Node 测试全部通过；编译产物目录加入 Git 忽略。
+- 这是独立硬件 bring-up 工程，不代表 Agent 生成固件完成目标编译或 F103 HAL 适配。
+- 本轮未进行开发板访问、暂停、复位、备份或烧录；下一步先确认替换原程序，再备份和写入验证。
+
+## D32 · 2026-12-09 · F103 首次烧录与运行验证
+
+- 用户明确同意先备份再覆盖原程序。
+- 暂停目标后读取完整 64KB Flash，verify_image 校验 65536 字节成功，随后恢复运行。
+- 备份位于 D:/GPTData/2026-12-08/n-h/outputs/f103-backup-20261209-first-flash/original-flash-64k.bin。
+- 原程序备份 SHA256：2c881e59deea271728b93085677e32704def88481af206718d6be4baa88a9c17。
+- 备份范围仅主 Flash，不包含选项字节、RAM 或外部器件数据。
+- 使用 OpenOCD program firmware.hex verify reset 烧录；Programming Finished、Verified OK。
+- 本次擦除覆盖第一页 0x08000000–0x080003FF，其余 Flash 未要求擦除；未修改读保护或选项字节。
+- 运行后读取 heartbeat（0x20000000）：约 1.2 秒为 2，再过 2 秒为 6，符合每 500ms 增加一次。
+- GPIOC_CRH=0x44644444，与 PC13 2MHz 开漏配置一致；退出调试连接后保留程序运行。
+- 确认独立固件编译、烧录、校验、启动运行链路通过；板载 LED 闪烁尚待用户目视确认。
+- 备份及烧录日志与原程序保存在同一输出目录，不纳入 Git，不上传原程序。
+- 尚未完成 F103 HAL 生成器适配、OLED 或 Agent 端到端实板验收。
+## D33 · 2026-12-09 · 用户确认实板 LED 持续闪烁
+
+- 用户反馈“led持续闪烁”，结合 D32 的烧录校验和 heartbeat 读回，独立 F103 闪灯测试验收通过。
+- 该反馈验证本测试在当前板上的可见运行效果；未精确测量周期，也未据此推导完整 LED 电路和限流参数。
+- README 与独立工程说明同步更新。原程序备份继续保留。
+- 下一步验证已有 I²C OLED：先确认实际接线，再进行总线扫描和显示驱动适配；控制器型号仍不能仅凭照片认定。
+- 当前结果不等于 F103 HAL 生成器或 Agent 端到端硬件验收完成。
+## D34 · 2026-12-09 · OLED 独立诊断：SCL 超时待排查
+
+- 用户确认按 PB6/SCL、PB7/SDA 接好 OLED 后，新增 firmware/f103-oled-smoke 独立测试工程。
+- 使用开漏软件 I²C、ACK 检测、有限 SCL 超时、地址位图和可读诊断结构；错误时停止总线访问。
+- 现有教程使用 PB8/PB9 且不检查 ACK，仅参考资料，没有修改用户教程或复制其字库。
+- 本地 ARMCC 编译链接通过，OpenOCD 烧录校验成功。
+- 实测 stage=2、error=2（SCL 拉高超时）、count=0、frames=0；heartbeat 两秒内从 4 增至 8。
+- 随后 GPIOB IDR=0xFFF0，PB6/PB7 当时均高，无法判定持续短路或唯一故障原因。
+- 未检测确认 OLED 地址，也未执行显示初始化；本次不能标为 OLED 验收通过。
+- 等待用户核对实际接线、供电、接触及上拉；原 Flash 备份与已通过的闪灯固件保留。
+- 产物和日志：D:/GPTData/2026-12-08/n-h/outputs/f103-oled-smoke/。
+## D35 · 2026-12-09 · OLED 按用户实际 PB8/PB9 接线重测
+
+- 用户说明此前接错，现为 SCL→B8、SDA→B9；同步测试固件宏、CRH 和电平检测。
+- 两次编译烧录校验通过。首次 idle=1/error=1，SDA 低，未扫描。
+- 增加有限九时钟总线恢复及 STOP 后仍 error=1/count=0/frames=0，未发送显示初始化。
+- 最终 CRH=0x44444466、IDR=0xFD32、ODR=0x310；软件已释放 PB8/PB9，读回 SDA 仍低。
+- heartbeat 两秒从 5 增至 9，主程序在运行。等待完整断电后重接重测，不能宣称 OLED 已通过。
+- 更新测试说明与输出固件，保存两次重测日志；原始 Flash 备份不变。
+## D36 · 2026-12-09 · 用户重接 OLED 后复测仍未恢复
+
+- 用户反馈该 OLED 历史上偶发不显示，本次已重新连接。
+- 仅连接 ST-Link、读取状态并 reset run 重跑现有程序，没有再次擦写 Flash。
+- 复位后 2.5 秒与再过 5 秒均 stage=2/error=1/count=0/frames=0/idle=0；heartbeat 从 5 增至 15。
+- GPIOB CRH=0x44444466、IDR=0xFD32、ODR=0x310；软件已释放两线，PB8 读高、PB9 读低。
+- 探针目标电压 3.268663V，仅代表目标板电压，不能证明 OLED VCC 引脚供电正常。
+- 总线仍未空闲，未完成地址扫描或显示命令发送；不能据此确定 OLED 损坏。
+- 下一步隔离接线、杜邦线、供电/共地与模块故障；日志 outputs/f103-oled-smoke/reconnect-retest.log。
