@@ -50,6 +50,25 @@ node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-o
 
 OLED 在初始化和重连时发送完整画面，运行时只发送有变化的数字区域。个位变化传输 5 字节像素数据，十位进位传输 11 字节，数字不变时跳过刷新。实板地址为 0x3C，采样期间成功发送的秒数从 52 连续递增到 64，无通信错误。启动时全屏绘制需要时间，首次显示可能落后于计时。
 
+### 三页切换
+
+使用下节相同的 PA0 对地常开按键和 PB8/PB9 OLED 接线。启动时进入计时页，单击按计时、计数、状态的顺序循环。松开约 350 毫秒后才翻页，双击请在这段时间内快速按下第二次。
+
+| 页面 | 双击 | 长按 2 秒 |
+| --- | --- | --- |
+| SEC / STOP | 暂停或继续计时 | 秒数归零，保留暂停状态 |
+| KEY | 加一 | 计数归零 |
+| ERR / REC | 切换 OLED 通信失败次数和恢复次数 | 两项显示值归零，保留底层诊断记录 |
+
+切换页面时计时器保持原有运行或暂停状态，计数也会保留。复位后重新开始。正常通信时 ERR 和 REC 都可以为 0。
+
+实板已验证 SEC 暂停、单击翻页、KEY 双击加一和长按清零，以及 ERR 到 REC 的切换。
+
+```powershell
+node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-oled --app "LED每隔1秒翻转一次，OLED多功能页面切换" --output-dir artifacts/f103-pages
+& .\artifacts\f103-pages\build.ps1
+```
+
 ### 按键计数
 
 断电后将常开按键接在 PA0（A0）与 GND 之间，OLED 保持 SCL 接 PB8、SDA 接 PB9。生成器检查接线契约中的 `deployment.button`，仅在选择按键模式时启用 PA0 内部上拉。
@@ -59,7 +78,7 @@ node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-o
 & .\artifacts\f103-button\build.ps1
 ```
 
-屏幕显示 PIN2CODE、KEY 和十位计数。每毫秒采样一次，按下和松开均要求稳定 20 毫秒。短按松开后加一，持续按住 2 秒清零，松开不再加一。复位或断电会清空计数。按键计数和运行秒数不能同时选择。
+单页模式显示 PIN2CODE、KEY 和十位计数。每毫秒采样一次，按下和松开均要求稳定 20 毫秒。短按松开后加一，持续按住 2 秒清零，松开不再加一。复位或断电会清空计数。需要同时使用计时和计数时，请选择三页切换模式。
 
 验证时连续短按三次应看到 1、2、3，再长按两秒应回到 0。调试时可在链接映射文件中查找 `button_count`、`button_down` 和 `button_resets`，分别观察计数、消抖后的按下状态和长按清零次数。
 
