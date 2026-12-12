@@ -34,6 +34,20 @@ node scripts/f103-build-check.js
 
 ## F103 OLED 生成目标
 
+### 用自然语言生成并编译
+
+在项目根目录配置本地 `.env` 中的 `DEEPSEEK_API_KEY`，并安装 Keil ARMCC 5。下面的命令会调用一次模型接口，按服务商规则计费。它会在本机生成和编译工程，不连接开发板。
+
+```powershell
+node --env-file=.env src/cli.js agent profiles/boards/f103-oled-observed.json --target f103-oled --ai-build --provider deepseek --model deepseek-flash --base-url https://api.deepseek.com --output-dir agent-runs/ai-build --task "我想拿一个按键在秒表、计数和通信状态之间来回切换，板载灯亮一秒再灭一秒，帮我编译一下。"
+```
+
+此例的预期配置是 `multi-page` 和 `ledToggleMs=1000`。亮一秒、灭一秒对应两秒完整周期。可在运行目录的 `run.json` 中对照 `task`、`plan` 和 `verification`。本例已用 DeepSeek 和 ARMCC 5 验证，生成的 2744 字节 BIN 与实板验收的三页版逐字节一致。
+
+`--ai-build` 只向模型发送固定功能说明和任务原文，请勿在任务中包含敏感数据。接线契约和编译输出保留在本机。模型只能选择帧计数、运行秒数、按键计数、三页切换中的一种，以及 50 至 60000 毫秒的 LED 翻转间隔。不可与 `--app` 同用。
+
+模型报告需求不支持或有歧义、配置越界、板级约束不满足时停止生成。编译前会比对配置与生成报告。模型仍可能误解需求，编译成功只证明所选配置通过构建，烧录前请核对需求和配置。要完全离线生成，请使用下方的 `generate --app`。
+
 ### 用中文配置应用
 
 在项目根目录运行下面的命令，可离线生成并编译应用。输出目录必须尚不存在。
@@ -113,7 +127,7 @@ Agent 已增加 `compile_firmware`，先调用 `generate_firmware`，再编译�
 每次创建全新构建目录，检查生成时源文件哈希、工具退出状态、非空产物、BIN 容量及
 启动向量，再记录产物 SHA256。失败会保存退出码和编译器输出，不会沿用旧产物报成功。
 
-编译记录保存在 compile-report.json 和 run.json。复查同一份契约保留编译状态，契约变化、复查失败或重新生成会使当前结果失效。只要尝试过编译，最终答复就依据工具记录生成，模型原文保留在 turns。若结束时没有有效的编译成功记录，曾尝试编译的会话返回非零退出码。
+编译记录保存在 compile-report.json 和 run.json。复查同一份契约保留编译状态，契约变化、复查失败或重新生成会使当前结果失效。编译答复依据工具记录生成。默认工具循环保留模型原文在 turns，`--ai-build` 记录校验后的 plan。若结束时没有有效的编译成功记录，曾尝试编译的会话返回非零退出码。
 
 运行 `node scripts/deepseek-f103-build-check.js` 会向 DeepSeek 官方接口发送接线契约、任务和工具结果，包括本地路径、日志和产物元数据。脚本使用本机 ARMCC 5，并校验 BIN 哈希和启动向量。
 

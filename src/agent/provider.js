@@ -26,7 +26,7 @@ export function createProvider({ provider, model, baseUrl, timeoutMs = 90000 }, 
         response = await fetchImpl(url, {
           method: 'POST', redirect: 'error',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ model, messages, tools, tool_choice: 'auto', stream: false }),
+          body: JSON.stringify({ model, messages, ...(tools ? { tools, tool_choice: 'auto' } : {}), stream: false }),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
