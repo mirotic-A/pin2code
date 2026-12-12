@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIN2CODE · 固件工作台</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+<b class="brand"><svg viewBox="0 0 36 36" width="34" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#0b7566"/><path d="M8 25V10H20L26 16L20 22H14V16H19" fill="none" stroke="white" stroke-width="3"/></svg>PIN2CODE</b>
+<span class="local">本地工作台</span></div></header>
+<main class="wrap">
+<div class="row intro"><h1>固件工作台</h1><span class="mono">STM32F103C8T6 &nbsp; / &nbsp; ARMCC 5</span></div>
+<div class="grid">
+<section class="editor">
+<div class="row"><h2><label for="task">应用需求</label></h2>
+<select id="mode" aria-label="需求解析方式"><option value="local">本地规则</option><option value="ai">DeepSeek AI</option></select></div>
+<textarea id="task" maxlength="160" spellcheck="false">LED每隔1秒翻转一次，OLED多功能页面切换</textarea>
+<div id="presets"><button>三页切换</button><button>运行计时</button><button>按键计数</button><button>LED 闪烁</button></div>
+<p id="hint">本地解析，不联网。选择示例后可修改 LED 翻转间隔。</p>
+<div class="actions"><button id="generate">生成代码</button><button id="compile"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1L14 8L3 15Z"/></svg>生成并编译</button></div>
+</section>
+<section class="diagram">
+<div class="row"><h2>硬件接线</h2><small>接线示意 · 非实时</small></div>
+<svg viewBox="0 0 500 238" role="img" aria-label="PB8 接 SCL，PB9 接 SDA，3.3V 接 VCC，GND 共地，PA0 接对地按键，PC13 板载灯">
+<defs>
+<pattern id="pins" width="16" height="9" patternUnits="userSpaceOnUse"><rect width="11" height="9" rx="2" fill="#c2914e"/><rect x="3" y="2" width="5" height="5" rx="1" fill="#ffe3a5"/></pattern>
+<pattern id="chip" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="3" height="6" fill="#a9b8be"/></pattern>
+</defs>
+<rect x="13" y="42" width="142" height="168" rx="8" fill="#185584" stroke="#5095bc"/>
+<path d="M30 63H89L116 90V176H139 M39 180V122L70 91H134 M51 195V142H124" fill="none" stroke="#39759b" stroke-width="2"/>
+<g fill="#9dbecf"><circle cx="25" cy="54" r="5"/><circle cx="25" cy="198" r="5"/></g>
+<rect x="52" y="29" width="54" height="32" rx="5" fill="#a5b6bd"/><rect x="57" y="32" width="44" height="8" rx="3" fill="#344453"/>
+<g transform="rotate(45 78 121)"><rect x="48" y="85" width="60" height="72" fill="url(#chip)"/><rect x="48" y="85" width="60" height="72" fill="url(#chip)" transform="rotate(90 78 121)"/><rect x="48" y="91" width="60" height="60" rx="3" fill="#142734" stroke="#657986"/><circle cx="55" cy="98" r="2" fill="#91a7af"/></g>
+<text x="58" y="126">F103</text>
+<rect x="142" y="54" width="13" height="144" fill="url(#pins)"/>
+<g id="wires"></g>
+<circle id="led" cx="47" cy="182" r="5" fill="#5bf4b7"/><text x="60" y="187">PC13</text>
+<rect x="356" y="27" width="137" height="130" rx="7" fill="#20557c" stroke="#4584ab"/>
+<rect x="365" y="40" width="119" height="103" rx="3" fill="#07131e" stroke="#6994a6"/>
+<g fill="#b7edff" text-anchor="middle"><text x="425" y="68">PIN2CODE</text><text x="425" y="96" id="screen">SEC</text><text x="425" y="124">0000000000</text></g>
+<rect x="356" y="174" width="52" height="52" rx="6" fill="#959fa6" stroke="#cfdee3"/><circle cx="382" cy="200" r="17" fill="#1d303c" stroke="#526677" stroke-width="4"/>
+<text x="425" y="205">按键</text>
+</svg>
+<div class="row legend"><span>OLED · 128 × 64</span><span>软件 I²C · 0x3C</span></div>
+</section>
+</div>
+<section class="output">
+<div class="row tabs"><div><button class="selected" data-tab="result">构建结果</button><button data-tab="source">源代码</button><button data-tab="log">编译日志</button></div><small id="state" role="status">等待生成</small></div>
+<div id="content"></div>
+</section>
+<footer>工程保存在 agent-runs/studio/ &nbsp; · &nbsp; 工作台不会自动烧录</footer>
+</main></body></html>
