@@ -1,0 +1,107 @@
+const $ = selector => document.querySelector(selector);
+const task = $('#task'), mode = $('#mode'), content = $('#content'), state = $('#state');
+const labels = { 'multi-page':'三页切换', 'uptime-seconds':'运行计时', 'button-count':'按键计数', frames:'LED 闪烁' };
+const examples = [task.value, 'LED每隔1秒翻转一次，OLED显示运行时间', 'LED每隔1秒翻转一次，按键计数', 'LED每250毫秒翻转一次'];
+const wires = [['3V3','VCC','#ff9379'],['GND','GND','#c1ccd5'],['PB8','SCL','#59dcb3'],['PB9','SDA','#70c6ff'],['PA0','KEY','#f3bc66']];
+$('#wires').innerHTML = wires.map(([from,to,color],i) => {
+  const y = 58 + i*32;
+  return '<g fill="'+color+'" transform="translate(0 '+y+')"><text x="164" y="5">'+from+
+    '</text><path stroke="'+color+'" stroke-width="2" d="M198 0H312"/><circle cx="198" r="3"/><circle cx="312" r="3"/><text x="320" y="5">'+to+'</text></g>';
+}).join('')+'<path d="M252 90V215H312" stroke="#c1ccd5" fill="none" stroke-width="2"/><circle cx="252" cy="90" r="3"/><text x="320" y="220">GND</text>';
+let result, error, busy = false, tab = 'result';
+const urls = [];
+function add(tag, text, cls = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = cls;
+  content.append(node);
+  return node;
+}
+function download(name, data) {
+  const link = add('a', '下载 ' + name);
+  link.download = name;
+  link.href = URL.createObjectURL(new Blob([data], {type:'application/octet-stream'}));
+  urls.push(link.href);
+}
+function render() {
+  urls.splice(0).forEach(url => URL.revokeObjectURL(url));
+  content.replaceChildren();
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('selected', b.dataset.tab === tab));
+  if (busy) return add('div', '正在处理本次需求，请稍候…', 'empty');
+  if (error) return add('div', error, 'error');
+  if (!result) return add('div', '输入需求并生成代码后，可在这里查看工程文件和编译结果。', 'empty');
+  const { files, directory, application, build, firmware } = result;
+  if (tab === 'source') {
+    const picker = add('select','');
+    picker.setAttribute('aria-label','选择源文件');
+    for (const name of Object.keys(files)) picker.add(new Option(name,name));
+    const code = add('pre',files[picker.value]);
+    const link = add('a','下载当前文件');
+    function update() {
+      if (link.download) URL.revokeObjectURL(link.href);
+      code.textContent = files[picker.value];
+      link.download = picker.value;
+      link.href = URL.createObjectURL(new Blob([code.textContent]));
+      urls.push(link.href);
+    }
+    picker.onchange = update;
+    update();
+  } else if (tab === 'log') {
+    if (!build) return add('p','仅生成了代码，尚未运行编译器。');
+    add('pre', build.steps.map(s => [s.tool + '  ·  exit ' + s.exitCode, s.stdout, s.stderr].join('\n')).join('\n') + (build.error || ''));
+    download('compile-report.json', JSON.stringify(build,null,2));
+  } else {
+    add('strong',labels[application.display]+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
+    add('p',directory,'mono');
+    if (build?.ok) {
+      const bin = build.artifacts['firmware.bin'];
+      add('p',bin.bytes+' 字节  ·  SHA256 '+bin.sha256,'mono');
+      for (const [name,data] of Object.entries(firmware)) download(name,Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+    } else if (build) add('p',build.error+'，请查看编译日志。','error');
+    else add('p','已生成工程。可在源代码页查看文件，或选择生成并编译来构建新工程。');
+  }
+}
+function reset() {
+  result = error = null;
+  tab = 'result';
+  state.textContent = '等待生成';
+  state.className = '';
+  $('#hint').textContent = mode.value === 'ai' ? '将需求原文发送至 DeepSeek 官方接口，可能产生费用。请勿输入敏感信息。' : '本地解析，不联网。选择示例后可修改 LED 翻转间隔。';
+  document.querySelectorAll('#presets button').forEach((b,i) => b.classList.toggle('selected',task.value === examples[i]));
+  $('#screen').textContent = /按键计数/.test(task.value) ? 'KEY' : /显示运行|页面|三页/.test(task.value) ? 'SEC' : 'OLED OK';
+  render();
+}
+async function submit(compile) {
+  if (busy) return;
+  reset();
+  if (!task.value.trim()) { error='请输入需求'; render(); return; }
+  busy = true;
+  const controls = document.querySelectorAll('.editor button,textarea,#mode');
+  controls.forEach(c => c.disabled = true);
+  state.textContent = compile ? '正在构建' : '正在生成';
+  render();
+  try {
+    const response = await fetch('/build', { method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || '请求未完成');
+    result = data;
+    $('#screen').textContent = ({frames:'OLED OK','button-count':'KEY'})[data.application.display] || 'SEC';
+    state.textContent = !compile ? '已生成 · 未编译' : data.build.ok ? '编译通过 · 未烧录' : '编译失败';
+    state.className = data.build?.ok === false ? 'error' : 'good';
+  } catch(e) {
+    error = e.message;
+    state.textContent = '生成失败';
+    state.className = 'error';
+  } finally {
+    busy=false;
+    controls.forEach(c => c.disabled = false);
+    render();
+  }
+}
+document.querySelectorAll('#presets button').forEach((b,i) => b.onclick = () => { task.value=examples[i]; reset(); });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
+mode.onchange = task.oninput = reset;
+$('#generate').onclick = () => submit(false);
+$('#compile').onclick = () => submit(true);
+reset();
