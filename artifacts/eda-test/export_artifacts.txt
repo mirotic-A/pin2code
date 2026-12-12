@@ -1,2 +1,0 @@
-
-{"ok":true,"value":{"imageSaved":true,"netlistSaved":true,"imageSize":126988,"netlistSize":59221},"logs":[],"durationMs":132}
