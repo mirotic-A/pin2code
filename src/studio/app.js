@@ -62,6 +62,8 @@ function render() {
   }
 }
 function reset() {
+  $('#prepare').disabled = true;
+  $('#device').textContent = '编译通过后可备份。写入需要单独确认。';
   result = error = null;
   tab = 'result';
   state.textContent = '等待生成';
@@ -76,7 +78,7 @@ async function submit(compile) {
   reset();
   if (!task.value.trim()) { error='请输入需求'; render(); return; }
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#detect');
   controls.forEach(c => c.disabled = true);
   state.textContent = compile ? '正在构建' : '正在生成';
   render();
@@ -86,6 +88,7 @@ async function submit(compile) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '请求未完成');
     result = data;
+    $('#prepare').disabled = !data.buildId;
     $('#screen').textContent = ({frames:'OLED OK','button-count':'KEY'})[data.application.display] || 'SEC';
     state.textContent = !compile ? '已生成 · 未编译' : data.build.ok ? '编译通过 · 未烧录' : '编译失败';
     state.className = data.build?.ok === false ? 'error' : 'good';
@@ -104,4 +107,44 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.d
 mode.onchange = task.oninput = reset;
 $('#generate').onclick = () => submit(false);
 $('#compile').onclick = () => submit(true);
+async function hardware(route) {
+  if (busy) return;
+  busy = true;
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#detect,#prepare');
+  controls.forEach(c => c.disabled = true);
+  const info = $('#device');
+  info.textContent = route === '/detect' ? '正在检测…' : '正在读取两份 Flash 备份，请保持连接…';
+  async function post(path,body) {
+    const response = await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || '设备操作失败');
+    return data;
+  }
+  let writing = false;
+  try {
+    const d = await post(route,route === '/detect' ? {} : {buildId:result.buildId});
+    info.textContent = 'UID '+d.uid+' · '+d.voltage.toFixed(2)+' V';
+    if (route === '/detect') return;
+    info.textContent += ' · 备份 '+d.dir;
+    if (d.same) { info.textContent += ' · 固件已一致，跳过写入'; return; }
+    const bin = result.build.artifacts['firmware.bin'];
+    if (!d.token || !confirm(info.textContent+'\n将覆盖当前程序并复位。请确认接线与目标板匹配。\n'+bin.bytes+' 字节 · SHA256 '+bin.sha256+'\n两分钟内确认写入？')) {
+      info.textContent += ' · 已取消';
+      return;
+    }
+    writing = true;
+    state.textContent = '写入校验中，请勿断电';
+    await post('/flash',{token:d.token});
+    state.textContent = '已写入并校验';
+  } catch(e) {
+    if (writing) state.textContent = '写入状态未确认，目标可能已暂停';
+    info.textContent += ' · '+e.message;
+  } finally {
+    busy = false;
+    controls.forEach(c => c.disabled = false);
+    $('#prepare').disabled = !result?.buildId;
+  }
+}
+$('#detect').onclick = () => hardware('/detect');
+$('#prepare').onclick = () => hardware('/prepare');
 reset();

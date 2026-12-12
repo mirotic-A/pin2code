@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { device } from './device.js';
 import { readFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,7 @@ export async function build({ task, ai, compile }, options = {}) {
 }
 
 export function studio(options = {}) {
+  const board = device(join(root,'agent-runs/studio'),options.runDevice);
   let busy = false;
   return createServer(async (req, res) => {
     const reply = (status, data) => {
@@ -52,7 +54,7 @@ export function studio(options = {}) {
         res.setHeader('Content-Type', mime + '; charset=utf-8');
         return res.end(await readFile(new URL(file, import.meta.url)));
       }
-      if (req.method !== 'POST' || req.url !== '/build') return reply(404, {});
+      if (req.method !== 'POST' || !['/build','/detect','/prepare','/flash'].includes(req.url)) return reply(404, {});
       if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json') return reply(403, {});
       let body = '';
       req.setEncoding('utf8');
@@ -62,12 +64,22 @@ export function studio(options = {}) {
       }
       let data;
       try { data = JSON.parse(body); } catch { return reply(400, {}); }
+      if (busy) return reply(409, { error: '已有任务正在执行，请稍后重试' });
+      if (req.url !== '/build') {
+        busy = true;
+        try { return reply(200,await board.handle(req.url,data)); }
+        finally { busy = false; }
+      }
+      board.clear();
       if (typeof data?.task !== 'string' || !data.task.trim() || data.task.length > 160 ||
         typeof data.ai !== 'boolean' || typeof data.compile !== 'boolean' || Object.keys(data).length !== 3)
         return reply(400, { error: '请填写 1 至 160 个字符的需求' });
-      if (busy) return reply(409, { error: '已有任务正在执行，请稍后重试' });
       busy = true;
-      try { reply(200, await build(data, options)); }
+      try {
+        const result = await build(data, options);
+        board.register(result);
+        reply(200,result);
+      }
       finally { busy = false; }
     } catch (e) { reply(422, { error: e.message }); }
   });
