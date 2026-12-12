@@ -53,7 +53,8 @@ Options for eco:
   --summary            Print a human-readable board summary.
 
 Options for generate:
-  --target <name>      Generator target. Currently: stm32-hal.
+  --target <name>      Generator target: stm32-hal (default) or f103-oled.
+  --app <text>         F103 only, e.g. "LED每隔1秒翻转一次，OLED显示运行时间".
   --output-dir <dir>   Required output directory for generated files.
   --profile <file>     Override the default device capability profile.
   --i2c-timing <id=val> Provide I2C timing, e.g. I2C1=0x10000000.
@@ -258,6 +259,7 @@ function parseGenerateArgs(args) {
     }
     if (
       argument === "--target" ||
+      argument === "--app" ||
       argument === "--output-dir" ||
       argument === "--profile" ||
       argument === "--i2c-timing" ||
@@ -270,6 +272,7 @@ function parseGenerateArgs(args) {
       }
       index += 1;
       if (argument === "--target") options.target = value;
+      if (argument === "--app") options.app = value;
       if (argument === "--output-dir") options.outputDir = value;
       if (argument === "--profile") options.profilePath = value;
       if (argument === "--i2c-timing") {
@@ -346,12 +349,29 @@ async function generate(args) {
   if (!options.outputDir) {
     failUsage("generate requires --output-dir");
   }
-  if (options.target !== "stm32-hal") {
+  if (!["stm32-hal", "f103-oled"].includes(options.target)) {
     failUsage(`Unsupported generation target: ${options.target}`);
   }
 
   const contract = await loadBoardContract(options.input, options);
   assertBoardCanGenerate(contract);
+  if (options.target === 'f103-oled') {
+    if (options.profilePath || Object.keys(options.i2cTimings).length) {
+      failUsage('f103-oled uses explicit deployment settings; HAL profile/timing overrides are unsupported');
+    }
+    const { generateF103Oled } = await import('./generators/f103-oled.js');
+    const { files } = await generateF103Oled(contract, options.app);
+    const outputDirectory = resolve(options.outputDir);
+    // Reserve a new directory to avoid mixing source/build artifacts from older runs.
+    await mkdir(dirname(outputDirectory), { recursive: true });
+    await mkdir(outputDirectory);
+    for (const [name, content] of Object.entries(files)) {
+      await writeFile(join(outputDirectory, name), content, { encoding: 'utf8', flag: 'wx' });
+    }
+    process.stdout.write(`Generated F103 OLED project in ${outputDirectory}; not compiled or flashed\n`);
+    return;
+  }
+  if (options.app !== undefined) failUsage('--app requires --target f103-oled');
   const profile = await loadDeviceProfile(contract, options.profilePath);
   const header = generateStm32HalBoardHeader(contract, { profile });
   const boardInit = generateStm32HalBoardInit(contract, profile);
