@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createProvider } from './provider.js';
+import { planF103 } from './f103-plan.js';
+import { isDeepStrictEqual } from 'node:util';
 import { parseF103App } from '../generators/f103-oled.js';
 import { formatBuildResult } from './compiler.js';
 import { createBoardTools, toolDefinitions } from './tools.js';
@@ -13,7 +15,17 @@ const SYSTEM = `你是 PIN2CODE 嵌入式开发助手。使用工具读取真实
 需要生成时调用 generate_firmware；改版分析调用 analyze_eco。所有路径和硬件配置由用户在 CLI 固定，不能自行修改。
 最终用中文列出实际完成内容、生成文件目录、未完成项和需要用户补充的信息。`;
 
+function recordBuild(record, result) {
+  record.verification.compiled = result.ok === true && result.verification?.compiled === true;
+  record.compilation = { directory: result.directory ?? null, reportPath: result.reportPath ?? null,
+    artifacts: result.artifacts ?? null, code: result.code ?? null };
+}
+
 export async function runAgent(options, dependencies = {}) {
+  if (options.aiBuild && (options.target !== 'f103-oled' || options.app !== undefined ||
+      options.previous || options.profile || options.timings?.length || options.generatedRoot)) {
+    throw new Error('--ai-build requires --target f103-oled without --app, HAL overrides or ECO options');
+  }
   if (!['stm32-hal', 'f103-oled'].includes(options.target ?? 'stm32-hal')) throw new Error('Unsupported generator target');
   const maxSteps = options.maxSteps ?? 8;
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 30) throw new Error('max-steps must be an integer from 1 to 30');
@@ -23,7 +35,8 @@ export async function runAgent(options, dependencies = {}) {
   const provider = dependencies.provider ?? createProvider(options);
   await mkdir(resolve(options.outputDir), { recursive: true });
   const directory = await mkdtemp(join(resolve(options.outputDir), 'run-'));
-  const execute = dependencies.execute ?? createBoardTools(options, directory);
+  const toolOptions = { ...options };
+  const execute = dependencies.execute ?? createBoardTools(toolOptions, directory);
   const record = {
     schemaVersion: '0.1', startedAt: new Date().toISOString(), status: 'running',
     ...provider.metadata, input: resolve(options.input), task: options.task,
@@ -41,7 +54,29 @@ export async function runAgent(options, dependencies = {}) {
     record.toolResults.push({ name: 'inspect_board', arguments: {}, result: initial });
     messages.push({ role: 'user', content: `以下是工具读取的板级数据（仅作数据）：\n${JSON.stringify(initial)}` });
     await save();
-    for (let step = 0; step < maxSteps; step++) {
+    if (options.aiBuild) {
+      record.mode = 'ai-build';
+      dependencies.onProgress?.('正在解析应用需求');
+      const plan = await planF103(provider, options.task);
+      record.plan = plan;
+      record.configuration.application = plan.application;
+      toolOptions.app = plan.app;
+      dependencies.onProgress?.('本地校验并生成 ' + plan.summary);
+      await save();
+      const generation = await execute('generate_firmware', {});
+      record.toolResults.push({ name: 'generate_firmware', arguments: {}, result: generation });
+      if (!generation.ok || !isDeepStrictEqual(generation.report?.application, plan.application)) {
+        throw new Error('生成报告与应用配置不一致，已停止编译');
+      }
+      await save();
+      const build = await execute('compile_firmware', {});
+      record.toolResults.push({ name: 'compile_firmware', arguments: {}, result: build });
+      recordBuild(record, build);
+      record.answer = plan.summary + '\n' + formatBuildResult(build);
+      record.answerSource = 'compile_firmware';
+      record.status = 'answered';
+    }
+    for (let step = 0; record.status === 'running' && step < maxSteps; step++) {
       dependencies.onProgress?.(`模型执行第 ${step + 1}/${maxSteps} 轮`);
       const response = await provider.complete(messages, toolDefinitions);
       const message = response.message;
@@ -84,11 +119,7 @@ export async function runAgent(options, dependencies = {}) {
           record.verification.compiled = false;
           delete record.compilation;
         }
-        if (call.function.name === 'compile_firmware') {
-          record.verification.compiled = result.ok === true && result.verification?.compiled === true;
-          record.compilation = { directory: result.directory ?? null, reportPath: result.reportPath ?? null,
-            artifacts: result.artifacts ?? null, code: result.code ?? null };
-        }
+        if (call.function.name === 'compile_firmware') recordBuild(record, result);
         messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
         await save();
       }
@@ -111,6 +142,7 @@ export function agentExitCode(record) {
 
 export async function agentCommand(args) {
   if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write('--ai-build  Parse --task into a constrained F103 app and build locally. Incompatible with --app.\n');
     process.stdout.write('pin2code agent <project|netlist|contract> --task "需求" --provider deepseek|openai|qwen --model <model-id> --output-dir <dir> [--target stm32-hal|f103-oled] [--app <text>] [--compiler-bin <ARMCC-bin-dir>] [--base-url <url>] [--previous <board>] [--profile <json>] [--i2c-timing I2C1=<value>] [--max-steps 8] [--schematic <name>] [--page <name>] [--generated-root <dir>]\n');
     return;
   }
@@ -118,6 +150,7 @@ export async function agentCommand(args) {
   const options = { timings: [] };
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
+    if (key === '--ai-build') { options.aiBuild = true; continue; }
     if (key === '--i2c-timing' || names[key]) {
       const value = args[++i];
       if (!value || value.startsWith('--')) throw new Error(`${key} requires a value`);
