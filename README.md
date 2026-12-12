@@ -17,7 +17,7 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 ## 当前进度
 
 - 嘉立创 EDA 工程可导出网表、提取板级契约、检查连接、生成 STM32 HAL 模板并分析 ECO。G030 模板尚未完成整机验收。
-- F103 OLED 使用手工记录的接线契约，可配置闪灯间隔和运行秒数显示。计时版已通过 Keil 编译、实板烧录校验和运行数据读回。实板目视确认 OLED 秒数正常递增。断连恢复仅经过主机模拟。
+- F103 OLED 使用手工记录的接线契约，可配置闪灯间隔、运行秒数和按键计数。实板已确认秒数正常递增，按键版连续短按显示 1、2、3，长按后归零。断连恢复仅经过主机模拟。
 - DeepSeek 已跑通生成与编译调用。OpenAI、千问适配尚未实测。Agent 暂不支持任意应用生成、自动修复或烧录。
 
 ## 本地验证
@@ -50,10 +50,23 @@ node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-o
 
 OLED 在初始化和重连时发送完整画面，运行时只发送有变化的数字区域。个位变化传输 5 字节像素数据，十位进位传输 11 字节，数字不变时跳过刷新。实板地址为 0x3C，采样期间成功发送的秒数从 52 连续递增到 64，无通信错误。启动时全屏绘制需要时间，首次显示可能落后于计时。
 
+### 按键计数
+
+断电后将常开按键接在 PA0（A0）与 GND 之间，OLED 保持 SCL 接 PB8、SDA 接 PB9。生成器检查接线契约中的 `deployment.button`，仅在选择按键模式时启用 PA0 内部上拉。
+
+```powershell
+node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-oled --app "LED每隔1秒翻转一次，OLED显示按键计数" --output-dir artifacts/f103-button
+& .\artifacts\f103-button\build.ps1
+```
+
+屏幕显示 PIN2CODE、KEY 和十位计数。每毫秒采样一次，按下和松开均要求稳定 20 毫秒。短按松开后加一，持续按住 2 秒清零，松开不再加一。复位或断电会清空计数。按键计数和运行秒数不能同时选择。
+
+验证时连续短按三次应看到 1、2、3，再长按两秒应回到 0。调试时可在链接映射文件中查找 `button_count`、`button_down` 和 `button_resets`，分别观察计数、消抖后的按下状态和长按清零次数。
+
 ### 默认测试模式
 
 新增 `--target f103-oled`：从显式接线契约生成完整 ARMCC 5 工程。
-当前仅支持已实测的 F103C8T6、PB8/PB9 软件 I²C、0x3C、SSD1306 指令兼容的
+当前支持已实测的 F103C8T6、PB8/PB9 软件 I²C、0x3C、SSD1306 指令兼容的
 128×64 显示配置和 PC13 开漏心跳。它不是通用 F103 HAL 适配，也不生成任意应用。
 
 ```powershell

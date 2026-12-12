@@ -327,6 +327,13 @@
     "height": 64,
     "address7": 60,
     "heartbeatPin": "PC13",
+    "button": {
+      "pin": "PA0",
+      "otherTerminal": "GND",
+      "mode": "input-pull-up",
+      "activeLow": true,
+      "evidence": "Operator-confirmed PA0 to GND wiring. Normally open behavior pending physical test."
+    },
     "heartbeatMode": "open-drain-2mhz",
     "evidence": [
       "D33: PC13 blink observed",

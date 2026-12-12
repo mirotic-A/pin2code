@@ -23,10 +23,25 @@ test('Chinese app instructions accept bounded intervals and reject partial or co
   assert.deepEqual(parseF103App('让 LED 每隔一秒闪烁。'), { ledToggleMs: 1000, display: 'frames' });
   assert.equal(parseF103App('LED每1.001秒翻转').ledToggleMs, 1001);
   assert.equal(parseF103App('OLED显示运行时间').ledToggleMs, 500);
-  for (const request of ['', '按键计数', 'LED每49ms闪烁', 'LED每61秒翻转', 'OLED显示运行时间，读取温度',
+  for (const request of ['', '按键计数，OLED显示运行时间', 'LED每49ms闪烁', 'LED每61秒翻转', 'OLED显示运行时间，读取温度',
     'LED每1秒翻转，LED每2秒翻转', 'OLED显示运行时间，OLED显示运行时间']) {
     assert.throws(() => parseF103App(request));
   }
+});
+
+test('button mode requires the declared active-low PA0 switch', async () => {
+  const b = await board();
+  const result = await generateF103Oled(b, 'LED每1秒翻转，OLED显示按键计数');
+  assert.equal(result.report.application.display, 'button-count');
+  assert.match(result.files['pin2code_board.h'], /PIN2CODE_BUTTON 1/);
+  for (const change of [{ pin: 'PA1' }, { activeLow: false }, { otherTerminal: '3V3' }, { evidence: '' }]) {
+    const input = structuredClone(b);
+    Object.assign(input.deployment.button, change);
+    await assert.rejects(generateF103Oled(input, '按键计数'), /PA0/);
+  }
+  delete b.deployment.button;
+  await assert.rejects(generateF103Oled(b, '按键计数'), /PA0/);
+  await generateF103Oled(b, 'OLED显示运行时间');
 });
 
 test('CLI generates interrupt-based timed firmware only on explicit request', async t => {

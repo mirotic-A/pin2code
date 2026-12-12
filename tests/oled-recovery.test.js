@@ -30,6 +30,9 @@ test('OLED backs off, resets scan state and recovers from bus and frame faults',
 #include <assert.h>
 #include <stddef.h>
 static void tick(int n) { while(n--) service_display(); }
+#ifdef PIN2CODE_BUTTON
+static void samples(int level, int n) { while(n--) sample_button(level); }
+#endif
 int main(void) {
     assert(offsetof(Diagnostics, failures)==48);
     IDR=SDA; tick(1);
@@ -52,6 +55,11 @@ int main(void) {
     assert(oled_diag.stage==3 && !oled_diag.error && oled_diag.frames==1);
     assert(oled_diag.recoveries==1 && oled_diag.last_error==4);
     assert(oled_diag.payload_bytes==1024);
+#ifdef PIN2CODE_BUTTON
+    samples(1,19); samples(0,30); assert(!button_count && !button_down);
+    samples(1,100); samples(0,10); samples(1,10); samples(0,20);
+    assert(button_count==1 && !button_down);
+#endif
 #ifdef PIN2CODE_UPTIME
     tick(1); assert(oled_diag.frames==1);
     seconds=3;
@@ -60,12 +68,23 @@ int main(void) {
     assert(oled_diag.error==3 && oled_diag.stage==2 && oled_diag.frames==1);
     nack=0; tick(2);
     assert(oled_diag.recoveries==2 && oled_diag.frames==2 && !oled_diag.error);
+#ifdef PIN2CODE_BUTTON
+    assert(oled_diag.displayed_value==1);
+    samples(1,1999); samples(0,20); assert(button_count==2);
+#endif
     assert(oled_diag.payload_bytes==1024);
 #ifdef PIN2CODE_UPTIME
     seconds=9;
 #endif
     tick(1); assert(oled_diag.frames==3 && oled_diag.failures==5);
     assert(oled_diag.payload_bytes==5);
+#ifdef PIN2CODE_BUTTON
+    samples(1,1999); assert(button_count==2);
+    samples(1,1); assert(!button_count && button_resets==1);
+    samples(1,4000); samples(0,20); tick(1);
+    assert(!button_count && button_resets==1 && !oled_diag.displayed_value);
+    samples(1,50); samples(0,20); assert(button_count==1);
+#endif
 #ifdef PIN2CODE_UPTIME
     seconds=10; tick(1);
     assert(oled_diag.payload_bytes==11 && oled_diag.displayed_value==10);
@@ -76,7 +95,8 @@ int main(void) {
 }`);
   const exe = join(dir, 'sim.exe');
   const timed = await generateF103Oled(contract, 'LED每1秒翻转，OLED显示运行时间');
-  for (const header of [files['pin2code_board.h'], timed.files['pin2code_board.h']]) {
+  const button = await generateF103Oled(contract, '按键计数');
+  for (const header of [files['pin2code_board.h'], timed.files['pin2code_board.h'], button.files['pin2code_board.h']]) {
     await writeFile(join(dir, 'pin2code_board.h'), header);
     await exec('gcc', ['-std=c99', 'sim.c', '-o', exe], { cwd: dir });
     await exec(exe, [], { cwd: dir, timeout: 5000 });
