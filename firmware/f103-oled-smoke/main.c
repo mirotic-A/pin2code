@@ -12,6 +12,7 @@ typedef struct {
     uint32_t magic, stage, error, count, address, frames, idle, heartbeat;
     uint32_t ack[4];
     uint32_t failures, retries, recoveries, last_error;
+    uint32_t displayed_value, payload_bytes;
 } Diagnostics;
 volatile Diagnostics oled_diag;
 static uint8_t frame[1024];
@@ -91,24 +92,52 @@ static void text(uint32_t page,uint32_t x,const char *s) {
         x+=6; ++s;
     }
 }
+static int send_span(uint32_t page,uint32_t column,uint32_t length) {
+    uint8_t cmd[3];
+    cmd[0]=(uint8_t)(0xB0|page);
+    cmd[1]=(uint8_t)(column&15);
+    cmd[2]=(uint8_t)(0x10|(column>>4));
+    return send(0,cmd,3) && send(0x40,&frame[page*128+column],length);
+}
 static int display(void) {
-    uint32_t p,x,n=oled_diag.frames; char digits[11]; uint8_t cmd[3];
-    for(x=0;x<1024;++x) frame[x]=0;
-    text(1,20,"PIN2CODE");
+    static char previous[10];
+    uint32_t p,x,n,value,width,first,last,bytes;
+    char digits[11];
 #ifdef PIN2CODE_UPTIME
-    text(3,20,"SEC"); n=seconds; x=10;
+    value=seconds; width=10;
 #else
-    text(3,20,"OLED OK"); x=5;
+    value=oled_diag.frames; width=5;
 #endif
+    n=value; x=width;
     digits[x]=0;
     for(;x>0;--x) { digits[x-1]=(char)('0'+n%10); n/=10; }
-    text(5,20,digits);
-    for(x=0;x<128;++x) { frame[x]|=1; frame[896+x]|=128; }
-    for(p=0;p<8;++p) {
-        frame[p*128]=255; frame[p*128+127]=255;
-        cmd[0]=(uint8_t)(0xB0|p); cmd[1]=0; cmd[2]=0x10;
-        if (!send(0,cmd,3) || !send(0x40,&frame[p*128],128)) return 0;
+    if (oled_diag.stage==3) {
+        for(first=0;first<width && digits[first]==previous[first];++first) {}
+        if (first==width) return 1;
+        for(last=width-1;last>first && digits[last]==previous[last];--last) {}
+        text(5,20,digits);
+        bytes=(last-first)*6+5;
+        if (!send_span(5,20+first*6,bytes)) return 0;
+    } else {
+        /* A reconnect invalidates all display RAM, even if the digits match. */
+        for(x=0;x<1024;++x) frame[x]=0;
+        text(1,20,"PIN2CODE");
+#ifdef PIN2CODE_UPTIME
+        text(3,20,"SEC");
+#else
+        text(3,20,"OLED OK");
+#endif
+        text(5,20,digits);
+        for(x=0;x<128;++x) { frame[x]|=1; frame[896+x]|=128; }
+        for(p=0;p<8;++p) {
+            frame[p*128]=255; frame[p*128+127]=255;
+            if (!send_span(p,0,128)) return 0;
+        }
+        bytes=1024;
     }
+    for(x=0;x<width;++x) previous[x]=digits[x];
+    oled_diag.displayed_value=value;
+    oled_diag.payload_bytes=bytes;
     ++oled_diag.frames; return 1;
 }
 static void initialize_display(void) {

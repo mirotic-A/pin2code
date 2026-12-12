@@ -117,4 +117,4 @@ export async function generateF103Oled(contract, request) {
   return { files, report };
 }
 
-const TEMPLATE_SHA256 = '54b69dd41e5c1305c1d35cb74732664c99f4e9201a94a37a880ec2008fd6ff6b';
+const TEMPLATE_SHA256 = '531b453aaefcb63748c1715c1ac5dcaa80b836d7a09888493bc9b121ef53dc31';
