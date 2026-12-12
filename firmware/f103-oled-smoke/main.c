@@ -19,19 +19,57 @@ static uint8_t frame[1024];
 
 #ifdef PIN2CODE_BUTTON
 volatile uint32_t button_count, button_down, button_resets;
+#ifdef PIN2CODE_PAGES
+enum { TIMER_PAGE, COUNT_PAGE, STATUS_PAGE };
+volatile uint32_t active_page, paused, timer_ms, show_recovery, revision;
+static volatile uint32_t failure_base, recovery_base;
+static uint32_t drawn_revision;
+static void page_action(int reset) {
+    if (active_page==TIMER_PAGE) {
+        if (reset) timer_ms=0;
+        else paused^=1;
+    } else if (active_page==COUNT_PAGE) {
+        if (reset) button_count=0;
+        else ++button_count;
+    } else if (reset) {
+        failure_base=oled_diag.failures;
+        recovery_base=oled_diag.recoveries;
+    } else show_recovery^=1;
+    ++revision;
+}
+#endif
 static void sample_button(uint32_t pressed) {
     static uint32_t changes, held;
+#ifdef PIN2CODE_PAGES
+    static uint32_t pending;
+    if (!button_down && pending && !--pending) {
+        active_page=(active_page+1)%3;
+        ++revision;
+    }
+#endif
     if (pressed!=button_down) {
         if (++changes<20) return;
         changes=0;
         button_down=pressed;
         if (pressed) held=20;
-        else if (held<2000) ++button_count;
+        else if (held<2000) {
+#ifdef PIN2CODE_PAGES
+            if (pending) { pending=0; page_action(0); }
+            else pending=350;
+#else
+            ++button_count;
+#endif
+        }
         return;
     }
     changes=0;
     if (pressed && held<2000 && ++held==2000) {
+#ifdef PIN2CODE_PAGES
+        pending=0;
+        page_action(1);
+#else
         button_count=0;
+#endif
         ++button_resets;
     }
 }
@@ -41,6 +79,9 @@ static volatile uint32_t milliseconds, seconds;
 void SysTick_Handler(void) {
     static uint32_t subsecond, led_ticks, led_on;
     ++milliseconds;
+#ifdef PIN2CODE_PAGES
+    if (!paused && ++timer_ms%1000==0) ++revision;
+#endif
 #ifdef PIN2CODE_BUTTON
     sample_button((R(0x40010808u)&1u)==0);
 #endif
@@ -97,14 +138,15 @@ static int send(uint8_t control,const uint8_t *data,uint32_t len) {
     return ok;
 }
 /* Original compact column glyphs for this diagnostic screen only. */
-static const char chars[]="PIN2CODE LK0123456789SY";
+static const char chars[]="PIN2CODE LK0123456789SYRT";
 static const uint8_t glyphs[][5]={
  {127,9,9,9,6},{0,65,127,65,0},{127,2,4,8,127},{98,81,73,73,70},
  {62,65,65,65,34},{62,65,65,65,62},{127,65,65,34,28},{127,73,73,73,65},
  {0,0,0,0,0},{127,64,64,64,64},{127,8,20,34,65},
  {62,81,73,69,62},{0,66,127,64,0},{98,81,73,73,70},{34,65,73,73,54},
  {24,20,18,127,16},{39,69,69,69,57},{60,74,73,73,48},{1,113,9,5,3},
- {54,73,73,73,54},{6,73,73,41,30},{38,73,73,73,50},{3,4,120,4,3}
+ {54,73,73,73,54},{6,73,73,41,30},{38,73,73,73,50},{3,4,120,4,3},
+ {127,9,25,41,70},{1,1,127,1,1}
 };
 static void text(uint32_t page,uint32_t x,const char *s) {
     uint32_t i,j;
@@ -125,7 +167,21 @@ static int display(void) {
     static char previous[10];
     uint32_t p,x,n,value,width,first,last,bytes;
     char digits[11];
-#ifdef PIN2CODE_BUTTON
+#ifdef PIN2CODE_PAGES
+    static const char *const labels[]={"SEC ","STOP","KEY ","ERR ","REC "};
+    static uint32_t old_label;
+    uint32_t label, snapshot, label_bytes=0;
+    do {
+        snapshot=revision;
+        if (active_page==TIMER_PAGE) { label=paused; value=timer_ms/1000; }
+        else if (active_page==COUNT_PAGE) { label=2; value=button_count; }
+        else {
+            label=3+show_recovery;
+            value=show_recovery ? oled_diag.recoveries-recovery_base : oled_diag.failures-failure_base;
+        }
+    } while(snapshot!=revision);
+    width=10;
+#elif defined(PIN2CODE_BUTTON)
     value=button_count; width=10;
 #elif defined(PIN2CODE_UPTIME)
     value=seconds; width=10;
@@ -137,16 +193,29 @@ static int display(void) {
     for(;x>0;--x) { digits[x-1]=(char)('0'+n%10); n/=10; }
     if (oled_diag.stage==3) {
         for(first=0;first<width && digits[first]==previous[first];++first) {}
+#ifdef PIN2CODE_PAGES
+        if (label!=old_label) {
+            text(3,20,labels[label]);
+            label_bytes=23;
+            if (!send_span(3,20,label_bytes)) return 0;
+        } else if (first==width) { drawn_revision=snapshot; return 1; }
+#else
         if (first==width) return 1;
-        for(last=width-1;last>first && digits[last]==previous[last];--last) {}
-        text(5,20,digits);
-        bytes=(last-first)*6+5;
-        if (!send_span(5,20+first*6,bytes)) return 0;
+#endif
+        bytes=0;
+        if (first<width) {
+            for(last=width-1;last>first && digits[last]==previous[last];--last) {}
+            text(5,20,digits);
+            bytes=(last-first)*6+5;
+            if (!send_span(5,20+first*6,bytes)) return 0;
+        }
     } else {
         /* A reconnect invalidates all display RAM, even if the digits match. */
         for(x=0;x<1024;++x) frame[x]=0;
         text(1,20,"PIN2CODE");
-#ifdef PIN2CODE_BUTTON
+#ifdef PIN2CODE_PAGES
+        text(3,20,labels[label]);
+#elif defined(PIN2CODE_BUTTON)
         text(3,20,"KEY");
 #elif defined(PIN2CODE_UPTIME)
         text(3,20,"SEC");
@@ -163,6 +232,11 @@ static int display(void) {
     }
     for(x=0;x<width;++x) previous[x]=digits[x];
     oled_diag.displayed_value=value;
+#ifdef PIN2CODE_PAGES
+    bytes+=label_bytes;
+    old_label=label;
+    drawn_revision=snapshot;
+#endif
     oled_diag.payload_bytes=bytes;
     ++oled_diag.frames; return 1;
 }
@@ -245,7 +319,9 @@ int main(void) {
     service_display();
     for(;;) {
         if ((uint32_t)(milliseconds-last)<500) {
-#ifdef PIN2CODE_BUTTON
+#ifdef PIN2CODE_PAGES
+            if (oled_diag.stage==3 && revision!=drawn_revision) service_display();
+#elif defined(PIN2CODE_BUTTON)
             if (oled_diag.stage==3 && button_count!=oled_diag.displayed_value) service_display();
 #endif
             continue;

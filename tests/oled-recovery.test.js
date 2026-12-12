@@ -32,6 +32,12 @@ test('OLED backs off, resets scan state and recovers from bus and frame faults',
 static void tick(int n) { while(n--) service_display(); }
 #ifdef PIN2CODE_BUTTON
 static void samples(int level, int n) { while(n--) sample_button(level); }
+#ifdef PIN2CODE_PAGES
+static void click(void) { samples(1,60); samples(0,40); }
+static void twice(void) { click(); click(); tick(1); }
+static void next_page(void) { click(); samples(0,350); tick(1); }
+static void reset_page(void) { samples(1,2500); samples(0,400); tick(1); }
+#endif
 #endif
 int main(void) {
     assert(offsetof(Diagnostics, failures)==48);
@@ -55,6 +61,26 @@ int main(void) {
     assert(oled_diag.stage==3 && !oled_diag.error && oled_diag.frames==1);
     assert(oled_diag.recoveries==1 && oled_diag.last_error==4);
     assert(oled_diag.payload_bytes==1024);
+#ifdef PIN2CODE_PAGES
+    samples(1,19); samples(0,400); assert(active_page==0);
+    twice(); assert(paused && !active_page && oled_diag.payload_bytes==23);
+    led=1; SysTick_Handler(); assert(!timer_ms);
+    twice(); assert(!paused);
+    for(int i=0;i<1000;i++) { led=1; SysTick_Handler(); }
+    tick(1); assert(oled_diag.displayed_value==1);
+    reset_page(); assert(!timer_ms && !active_page);
+    click(); samples(0,329); assert(!active_page);
+    samples(0,1); tick(1); assert(active_page==1);
+    twice(); assert(button_count==1 && oled_diag.displayed_value==1);
+    reset_page(); assert(!button_count && active_page==1);
+    next_page(); assert(active_page==2 && oled_diag.displayed_value==4);
+    twice(); assert(show_recovery && oled_diag.displayed_value==1);
+    reset_page(); assert(!oled_diag.displayed_value && oled_diag.recoveries==1);
+    twice(); assert(!oled_diag.displayed_value && oled_diag.failures==4);
+    nack=1; next_page(); assert(!active_page && oled_diag.error==3);
+    nack=0; tick(2); assert(oled_diag.stage==3 && oled_diag.payload_bytes==1024);
+    return 0;
+#endif
 #ifdef PIN2CODE_BUTTON
     samples(1,19); samples(0,30); assert(!button_count && !button_down);
     samples(1,100); samples(0,10); samples(1,10); samples(0,20);
@@ -96,7 +122,8 @@ int main(void) {
   const exe = join(dir, 'sim.exe');
   const timed = await generateF103Oled(contract, 'LED每1秒翻转，OLED显示运行时间');
   const button = await generateF103Oled(contract, '按键计数');
-  for (const header of [files['pin2code_board.h'], timed.files['pin2code_board.h'], button.files['pin2code_board.h']]) {
+  const pages = await generateF103Oled(contract, 'OLED多功能页面');
+  for (const header of [files, timed.files, button.files, pages.files].map(f => f['pin2code_board.h'])) {
     await writeFile(join(dir, 'pin2code_board.h'), header);
     await exec('gcc', ['-std=c99', 'sim.c', '-o', exe], { cwd: dir });
     await exec(exe, [], { cwd: dir, timeout: 5000 });

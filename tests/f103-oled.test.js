@@ -29,6 +29,16 @@ test('Chinese app instructions accept bounded intervals and reject partial or co
   }
 });
 
+test('three pages require button evidence and reject conflicting modes', async () => {
+  const b = await board();
+  const result = await generateF103Oled(b, 'LED每隔1秒翻转一次，OLED多功能页面切换');
+  assert.deepEqual(result.report.application, { ledToggleMs: 1000, display: 'multi-page' });
+  assert.match(result.files['pin2code_board.h'], /PIN2CODE_BUTTON 1\s+#define PIN2CODE_PAGES 1/);
+  assert.throws(() => parseF103App('三页切换，按键计数'));
+  delete b.deployment.button;
+  await assert.rejects(generateF103Oled(b, '三页切换'), /PA0/);
+});
+
 test('button mode requires the declared active-low PA0 switch', async () => {
   const b = await board();
   const result = await generateF103Oled(b, 'LED每1秒翻转，OLED显示按键计数');
