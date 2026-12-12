@@ -17,11 +17,33 @@ typedef struct {
 volatile Diagnostics oled_diag;
 static uint8_t frame[1024];
 
+#ifdef PIN2CODE_BUTTON
+volatile uint32_t button_count, button_down, button_resets;
+static void sample_button(uint32_t pressed) {
+    static uint32_t changes, held;
+    if (pressed!=button_down) {
+        if (++changes<20) return;
+        changes=0;
+        button_down=pressed;
+        if (pressed) held=20;
+        else if (held<2000) ++button_count;
+        return;
+    }
+    changes=0;
+    if (pressed && held<2000 && ++held==2000) {
+        button_count=0;
+        ++button_resets;
+    }
+}
+#endif
 #ifdef PIN2CODE_LED_MS
 static volatile uint32_t milliseconds, seconds;
 void SysTick_Handler(void) {
     static uint32_t subsecond, led_ticks, led_on;
     ++milliseconds;
+#ifdef PIN2CODE_BUTTON
+    sample_button((R(0x40010808u)&1u)==0);
+#endif
     if (++subsecond==1000) { subsecond=0; ++seconds; }
     if (++led_ticks==PIN2CODE_LED_MS) {
         led_ticks=0; led_on^=1;
@@ -75,14 +97,14 @@ static int send(uint8_t control,const uint8_t *data,uint32_t len) {
     return ok;
 }
 /* Original compact column glyphs for this diagnostic screen only. */
-static const char chars[]="PIN2CODE LK0123456789S";
+static const char chars[]="PIN2CODE LK0123456789SY";
 static const uint8_t glyphs[][5]={
  {127,9,9,9,6},{0,65,127,65,0},{127,2,4,8,127},{98,81,73,73,70},
  {62,65,65,65,34},{62,65,65,65,62},{127,65,65,34,28},{127,73,73,73,65},
  {0,0,0,0,0},{127,64,64,64,64},{127,8,20,34,65},
  {62,81,73,69,62},{0,66,127,64,0},{98,81,73,73,70},{34,65,73,73,54},
  {24,20,18,127,16},{39,69,69,69,57},{60,74,73,73,48},{1,113,9,5,3},
- {54,73,73,73,54},{6,73,73,41,30},{38,73,73,73,50}
+ {54,73,73,73,54},{6,73,73,41,30},{38,73,73,73,50},{3,4,120,4,3}
 };
 static void text(uint32_t page,uint32_t x,const char *s) {
     uint32_t i,j;
@@ -103,7 +125,9 @@ static int display(void) {
     static char previous[10];
     uint32_t p,x,n,value,width,first,last,bytes;
     char digits[11];
-#ifdef PIN2CODE_UPTIME
+#ifdef PIN2CODE_BUTTON
+    value=button_count; width=10;
+#elif defined(PIN2CODE_UPTIME)
     value=seconds; width=10;
 #else
     value=oled_diag.frames; width=5;
@@ -122,7 +146,9 @@ static int display(void) {
         /* A reconnect invalidates all display RAM, even if the digits match. */
         for(x=0;x<1024;++x) frame[x]=0;
         text(1,20,"PIN2CODE");
-#ifdef PIN2CODE_UPTIME
+#ifdef PIN2CODE_BUTTON
+        text(3,20,"KEY");
+#elif defined(PIN2CODE_UPTIME)
         text(3,20,"SEC");
 #else
         text(3,20,"OLED OK");
@@ -200,6 +226,12 @@ int main(void) {
     uint32_t last;
 #endif
     oled_diag.magic=0x4F4C4544;
+#ifdef PIN2CODE_BUTTON
+    /* PA0 input with internal pull-up, normally open switch to ground. */
+    R(0x40021018u)|=1u<<2; (void)R(0x40021018u);
+    R(0x40010810u)=1u;
+    R(0x40010800u)=(R(0x40010800u)&~15u)|8u;
+#endif
     R(0x40021018u)|=(1u<<3)|(1u<<4); (void)R(0x40021018u);
     BSRR=SCL|SDA;
     /* PB8/PB9 use CRH fields 0/1; software I2C needs no AFIO remap. */
@@ -212,7 +244,12 @@ int main(void) {
     last=milliseconds;
     service_display();
     for(;;) {
-        if ((uint32_t)(milliseconds-last)<500) continue;
+        if ((uint32_t)(milliseconds-last)<500) {
+#ifdef PIN2CODE_BUTTON
+            if (oled_diag.stage==3 && button_count!=oled_diag.displayed_value) service_display();
+#endif
+            continue;
+        }
         last=milliseconds;
         ++oled_diag.heartbeat;
         service_display();

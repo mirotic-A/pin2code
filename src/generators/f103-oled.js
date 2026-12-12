@@ -12,9 +12,13 @@ function requireFact(condition, message) {
 export function parseF103App(request) {
   if (typeof request !== 'string' || request.length > 160) throw new Error('Invalid F103 application request');
   const parts = request.replace(/\s/g, '').replace(/。$/, '').toUpperCase().split(/，|,|并且|并|同时|和/);
-  let ledToggleMs, uptime = false;
+  let ledToggleMs, uptime = false, button = false;
   for (const part of parts) {
-    if (!uptime && /^(?:让)?OLED(?:屏幕|屏)?显示(?:开机)?运行时间$/.test(part)) {
+    if (!button && !uptime && /^(?:OLED显示)?按键计数$/.test(part)) {
+      button = true;
+      continue;
+    }
+    if (!uptime && !button && /^(?:让)?OLED(?:屏幕|屏)?显示(?:开机)?运行时间$/.test(part)) {
       uptime = true;
       continue;
     }
@@ -28,7 +32,7 @@ export function parseF103App(request) {
       throw new Error('LED 翻转间隔须为 50 到 60000 的整数毫秒');
     }
   }
-  return { ledToggleMs: ledToggleMs ?? 500, display: uptime ? 'uptime-seconds' : 'frames' };
+  return { ledToggleMs: ledToggleMs ?? 500, display: button ? 'button-count' : uptime ? 'uptime-seconds' : 'frames' };
 }
 
 export async function generateF103Oled(contract, request) {
@@ -36,6 +40,12 @@ export async function generateF103Oled(contract, request) {
   assertBoardCanGenerate(contract);
   requireFact(contract?.schemaVersion === '0.1', 'Expected Board Contract 0.1');
   const d = contract.deployment;
+  if (app?.display === 'button-count') {
+    const b = d?.button;
+    requireFact(b?.pin === 'PA0' && b.otherTerminal === 'GND' && b.mode === 'input-pull-up' &&
+      b.activeLow === true && typeof b.evidence === 'string' && b.evidence.trim(),
+      'Button counting requires explicit PA0 to GND wiring evidence');
+  }
   requireFact(d?.target === 'f103-oled' && d.clock === 'reset-hsi-8mhz' &&
     d.transport === 'software-i2c' && d.displayProtocol === 'ssd1306-compatible' &&
     d.width === 128 && d.height === 64 && d.address7 === 0x3c &&
@@ -101,6 +111,7 @@ export async function generateF103Oled(contract, request) {
     ].join('\n'));
     files['pin2code_board.h'] = files['pin2code_board.h'].replace('#endif',
       '#define PIN2CODE_LED_MS ' + app.ledToggleMs + 'u\n' +
+      (app.display === 'button-count' ? '#define PIN2CODE_BUTTON 1\n' : '') +
       (app.display === 'uptime-seconds' ? '#define PIN2CODE_UPTIME 1\n' : '') + '#endif');
   }
   files['board-contract.json'] = JSON.stringify(contract, null, 2) + '\n';
@@ -117,4 +128,4 @@ export async function generateF103Oled(contract, request) {
   return { files, report };
 }
 
-const TEMPLATE_SHA256 = '531b453aaefcb63748c1715c1ac5dcaa80b836d7a09888493bc9b121ef53dc31';
+const TEMPLATE_SHA256 = 'cbdcb64f90e8438bc1bd51f4cdd6c567dd5d53549275ec97933e0ffab1d0f5f4';
