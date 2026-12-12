@@ -1,2 +1,0 @@
-
-{"ok":false,"error":{"code":"SPAWN_OWNER_FAILED","message":"Failed to spawn the server copy: spawn C:\\Windows\\System32\\wbem\\WMIC.exe ENOENT (start the client manually and retry, or run \"doctor\" to diagnose)"}}
