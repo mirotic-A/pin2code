@@ -51,11 +51,27 @@ int main(void) {
     device=0x3c; tick(8);
     assert(oled_diag.stage==3 && !oled_diag.error && oled_diag.frames==1);
     assert(oled_diag.recoveries==1 && oled_diag.last_error==4);
+    assert(oled_diag.payload_bytes==1024);
+#ifdef PIN2CODE_UPTIME
+    tick(1); assert(oled_diag.frames==1);
+    seconds=3;
+#endif
     nack=1; tick(1);
     assert(oled_diag.error==3 && oled_diag.stage==2 && oled_diag.frames==1);
     nack=0; tick(2);
     assert(oled_diag.recoveries==2 && oled_diag.frames==2 && !oled_diag.error);
+    assert(oled_diag.payload_bytes==1024);
+#ifdef PIN2CODE_UPTIME
+    seconds=9;
+#endif
     tick(1); assert(oled_diag.frames==3 && oled_diag.failures==5);
+    assert(oled_diag.payload_bytes==5);
+#ifdef PIN2CODE_UPTIME
+    seconds=10; tick(1);
+    assert(oled_diag.payload_bytes==11 && oled_diag.displayed_value==10);
+    seconds=99; tick(1); seconds=100; tick(1);
+    assert(oled_diag.payload_bytes==17 && oled_diag.displayed_value==100);
+#endif
     return 0;
 }`);
   const exe = join(dir, 'sim.exe');

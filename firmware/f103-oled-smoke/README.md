@@ -13,9 +13,10 @@
 
 ## 调试结构
 
-每次构建先在 firmware.map 中搜索 `oled_diag`，以符号地址为准。D44 生成版为 `0x20000008`。
-共 16 个连续 uint32_t。前 12 个仍为 magic、stage、error、count、address、frames、idle、heartbeat、ack[4]。
-末尾依次为 failures（失败次数）、retries（重试次数）、recoveries（恢复次数）、last_error（最近错误）。
+每次构建先在 firmware.map 中搜索 `oled_diag`，以符号地址为准。
+共 18 个连续 uint32_t。前 12 个仍为 magic、stage、error、count、address、frames、idle、heartbeat、ack[4]。
+随后为 failures（失败次数）、retries（重试次数）、recoveries（恢复次数）、last_error（最近错误）。
+最后两项为 displayed_value（最近成功发送的计数值）和 payload_bytes（本次像素数据字节数，不含命令）。初始化和重连时重绘 1024 字节，正常运行只刷新变化的数字区域。秒数不变时不发帧。
 stage：1=初始化，2=扫描结束或中断，3=显示初始化及第一帧发送通过。
 error：0=无错误，1=总线非空闲，2=SCL 拉高超时，3=发送 NACK，4=设备数量/地址不符合预期。
 ack 位图以 7 位地址编号；idle 低位是 SCL、次低位是 SDA。
