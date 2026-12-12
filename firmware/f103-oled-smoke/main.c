@@ -11,14 +11,29 @@
 typedef struct {
     uint32_t magic, stage, error, count, address, frames, idle, heartbeat;
     uint32_t ack[4];
+    uint32_t failures, retries, recoveries, last_error;
 } Diagnostics;
 volatile Diagnostics oled_diag;
 static uint8_t frame[1024];
 
+#ifdef PIN2CODE_LED_MS
+static volatile uint32_t milliseconds, seconds;
+void SysTick_Handler(void) {
+    static uint32_t subsecond, led_ticks, led_on;
+    ++milliseconds;
+    if (++subsecond==1000) { subsecond=0; ++seconds; }
+    if (++led_ticks==PIN2CODE_LED_MS) {
+        led_ticks=0; led_on^=1;
+        R(0x40011010u)=led_on?(1u<<29):(1u<<13);
+    }
+}
+#endif
 static void delay(void) { volatile uint32_t n; for (n=0; n<30; ++n) {} }
+#ifndef PIN2CODE_LED_MS
 static void wait_ms(uint32_t ms) {
     while (ms--) { R(0xE000E018u)=0; while (!(R(0xE000E010u)&(1u<<16))) {} }
 }
+#endif
 static void line(uint32_t pin, int high) { BSRR=high?pin:(pin<<16); delay(); }
 static int clock_high(void) {
     uint32_t n=1000;
@@ -59,14 +74,14 @@ static int send(uint8_t control,const uint8_t *data,uint32_t len) {
     return ok;
 }
 /* Original compact column glyphs for this diagnostic screen only. */
-static const char chars[]="PIN2CODE LK0123456789";
+static const char chars[]="PIN2CODE LK0123456789S";
 static const uint8_t glyphs[][5]={
  {127,9,9,9,6},{0,65,127,65,0},{127,2,4,8,127},{98,81,73,73,70},
  {62,65,65,65,34},{62,65,65,65,62},{127,65,65,34,28},{127,73,73,73,65},
  {0,0,0,0,0},{127,64,64,64,64},{127,8,20,34,65},
  {62,81,73,69,62},{0,66,127,64,0},{98,81,73,73,70},{34,65,73,73,54},
  {24,20,18,127,16},{39,69,69,69,57},{60,74,73,73,48},{1,113,9,5,3},
- {54,73,73,73,54},{6,73,73,41,30}
+ {54,73,73,73,54},{6,73,73,41,30},{38,73,73,73,50}
 };
 static void text(uint32_t page,uint32_t x,const char *s) {
     uint32_t i,j;
@@ -77,11 +92,16 @@ static void text(uint32_t page,uint32_t x,const char *s) {
     }
 }
 static int display(void) {
-    uint32_t p,x,n=oled_diag.frames; char digits[6]; uint8_t cmd[3];
+    uint32_t p,x,n=oled_diag.frames; char digits[11]; uint8_t cmd[3];
     for(x=0;x<1024;++x) frame[x]=0;
-    text(1,20,"PIN2CODE"); text(3,20,"OLED OK");
-    digits[5]=0;
-    for(x=5;x>0;--x) { digits[x-1]=(char)('0'+n%10); n/=10; }
+    text(1,20,"PIN2CODE");
+#ifdef PIN2CODE_UPTIME
+    text(3,20,"SEC"); n=seconds; x=10;
+#else
+    text(3,20,"OLED OK"); x=5;
+#endif
+    digits[x]=0;
+    for(;x>0;--x) { digits[x-1]=(char)('0'+n%10); n/=10; }
     text(5,20,digits);
     for(x=0;x<128;++x) { frame[x]|=1; frame[896+x]|=128; }
     for(p=0;p<8;++p) {
@@ -91,32 +111,29 @@ static int display(void) {
     }
     ++oled_diag.frames; return 1;
 }
-int main(void) {
+static void initialize_display(void) {
     uint32_t a; int ack;
     const uint8_t init[]={0xAE,0xD5,0x80,0xA8,0x3F,0xD3,0,0x40,
         0x8D,0x14,0x20,0x02,0xA1,0xC8,0xDA,0x12,0x81,0x3F,
         0xD9,0xF1,0xDB,0x40,0xA4,0xA6};
     const uint8_t on=0xAF;
-    oled_diag.magic=0x4F4C4544; oled_diag.stage=1;
-    R(0x40021018u)|=(1u<<3)|(1u<<4); (void)R(0x40021018u);
-    BSRR=SCL|SDA;
-    /* PB8/PB9 use CRH fields 0/1; software I2C needs no AFIO remap. */
-    R(0x40010C04u)=(R(0x40010C04u)&0xFFFFFF00u)|0x66u;
-    R(0x40011010u)=1u<<13;
-    R(0x40011004u)=(R(0x40011004u)&~(15u<<20))|(6u<<20);
-    R(0xE000E014u)=7999; R(0xE000E018u)=0; R(0xE000E010u)=5;
-    wait_ms(100); oled_diag.idle=(IDR>>8)&3;
+    oled_diag.stage=1; oled_diag.error=0;
+    oled_diag.count=0; oled_diag.address=0;
+    for(a=0;a<4;++a) oled_diag.ack[a]=0;
+    line(SDA,1);
+    (void)clock_high();
+    oled_diag.idle=(IDR>>8)&3;
     /* A powered slave may be holding SDA after an interrupted transaction.
      * Release up to nine clock pulses, then STOP; never drive either line high.
      */
-    if (oled_diag.idle==1) {
+    if (!oled_diag.error && oled_diag.idle==1) {
         for(a=0;a<9 && !(IDR&SDA);++a) {
             line(SCL,0); if(!clock_high()) break;
         }
         (void)stop();
         oled_diag.idle=(IDR>>8)&3;
     }
-    if (oled_diag.idle!=3) oled_diag.error=1;
+    if (!oled_diag.error && oled_diag.idle!=3) oled_diag.error=1;
     for(a=8; a<0x78 && !oled_diag.error; ++a) {
         ack=start(); if(ack) ack=byte_out((uint8_t)(a<<1));
         if(!stop()) break;
@@ -125,9 +142,60 @@ int main(void) {
     oled_diag.stage=2;
     if(!oled_diag.error && (oled_diag.count!=1 || (oled_diag.address!=0x3C && oled_diag.address!=0x3D))) oled_diag.error=4;
     if(!oled_diag.error && send(0,init,sizeof(init)) && display() && send(0,&on,1)) oled_diag.stage=3;
+}
+
+/* One call per heartbeat. Retry after 1, 2, then at most 4 seconds. */
+static void service_display(void) {
+    static uint32_t ticks, backoff=2;
+    if (oled_diag.stage==3) {
+        if (display()) return;
+    } else {
+        if (ticks && --ticks) return;
+        if (oled_diag.error) ++oled_diag.retries;
+        initialize_display();
+        if (oled_diag.stage==3) {
+            if (oled_diag.error==0 && oled_diag.failures) ++oled_diag.recoveries;
+            backoff=2;
+            return;
+        }
+    }
+    oled_diag.stage=2;
+    ++oled_diag.failures;
+    oled_diag.last_error=oled_diag.error;
+    ticks=backoff;
+    if (backoff<8) backoff*=2;
+}
+
+int main(void) {
+#ifdef PIN2CODE_LED_MS
+    uint32_t last;
+#endif
+    oled_diag.magic=0x4F4C4544;
+    R(0x40021018u)|=(1u<<3)|(1u<<4); (void)R(0x40021018u);
+    BSRR=SCL|SDA;
+    /* PB8/PB9 use CRH fields 0/1; software I2C needs no AFIO remap. */
+    R(0x40010C04u)=(R(0x40010C04u)&0xFFFFFF00u)|0x66u;
+    R(0x40011010u)=1u<<13;
+    R(0x40011004u)=(R(0x40011004u)&~(15u<<20))|(6u<<20);
+#ifdef PIN2CODE_LED_MS
+    R(0xE000E014u)=7999; R(0xE000E018u)=0; R(0xE000E010u)=7;
+    while (milliseconds<100) {}
+    last=milliseconds;
+    service_display();
+    for(;;) {
+        if ((uint32_t)(milliseconds-last)<500) continue;
+        last=milliseconds;
+        ++oled_diag.heartbeat;
+        service_display();
+    }
+#else
+    R(0xE000E014u)=7999; R(0xE000E018u)=0; R(0xE000E010u)=5;
+    wait_ms(100);
+    service_display();
     for(;;) {
         wait_ms(500); ++oled_diag.heartbeat;
         R(0x40011010u)=(oled_diag.heartbeat&1)?(1u<<29):(1u<<13);
-        if(!oled_diag.error) (void)display();
+        service_display();
     }
+#endif
 }

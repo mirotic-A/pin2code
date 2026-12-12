@@ -1,0 +1,120 @@
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { assertBoardCanGenerate } from '../board-validation.js';
+import { inferBoardSemantics } from '../board-semantics.js';
+
+function requireFact(condition, message) {
+  if (!condition) throw Object.assign(new Error(message), { code: 'F103_OLED_CONTRACT_UNSUPPORTED' });
+}
+
+// Deliberately narrow first hardware target. Never silently ignore wiring changes.
+export function parseF103App(request) {
+  if (typeof request !== 'string' || request.length > 160) throw new Error('Invalid F103 application request');
+  const parts = request.replace(/\s/g, '').replace(/。$/, '').toUpperCase().split(/，|,|并且|并|同时|和/);
+  let ledToggleMs, uptime = false;
+  for (const part of parts) {
+    if (!uptime && /^(?:让)?OLED(?:屏幕|屏)?显示(?:开机)?运行时间$/.test(part)) {
+      uptime = true;
+      continue;
+    }
+    const match = /^(?:让)?(?:板载)?LED每隔?([一二三四五六七八九十]|\d+(?:\.\d{1,3})?)(毫秒|秒|MS|S)(?:闪烁|翻转|切换)(?:一次)?$/.exec(part);
+    if (!match || ledToggleMs !== undefined) {
+      throw new Error('无法完整解析需求，请使用 LED每隔1秒翻转一次，OLED显示运行时间');
+    }
+    const amount = '一二三四五六七八九十'.indexOf(match[1]) + 1 || Number(match[1]);
+    ledToggleMs = ['秒','S'].includes(match[2]) ? Math.round(amount * 1000) : amount;
+    if (!Number.isInteger(ledToggleMs) || ledToggleMs < 50 || ledToggleMs > 60000) {
+      throw new Error('LED 翻转间隔须为 50 到 60000 的整数毫秒');
+    }
+  }
+  return { ledToggleMs: ledToggleMs ?? 500, display: uptime ? 'uptime-seconds' : 'frames' };
+}
+
+export async function generateF103Oled(contract, request) {
+  const app = request === undefined ? null : parseF103App(request);
+  assertBoardCanGenerate(contract);
+  requireFact(contract?.schemaVersion === '0.1', 'Expected Board Contract 0.1');
+  const d = contract.deployment;
+  requireFact(d?.target === 'f103-oled' && d.clock === 'reset-hsi-8mhz' &&
+    d.transport === 'software-i2c' && d.displayProtocol === 'ssd1306-compatible' &&
+    d.width === 128 && d.height === 64 && d.address7 === 0x3c &&
+    d.heartbeatPin === 'PC13' && d.heartbeatMode === 'open-drain-2mhz' &&
+    Array.isArray(d.evidence) && d.evidence.length > 0,
+  'Explicit verified F103/OLED deployment settings and evidence are required');
+  const mcus = contract.components?.filter(c => c.role === 'mcu') ?? [];
+  const displays = contract.components?.filter(c => c.role === 'display') ?? [];
+  requireFact(contract.components?.length === 2 && mcus.length === 1 && displays.length === 1 &&
+    mcus[0].device === 'STM32F103C8T6', 'Only one F103C8T6 board and one OLED module are supported');
+  const mcu = mcus[0], oled = displays[0];
+  requireFact(mcu.id !== oled.id, 'Component IDs must be unique');
+  requireFact(oled.properties?.['I2C Address'] === '0x3C', 'OLED address evidence must explicitly specify 0x3C');
+  const wiring = [[mcu, { PB8: 'OLED_SCL', PB9: 'OLED_SDA', '3V3': '3V3', GND: 'GND' }],
+    [oled, { SCL: 'OLED_SCL', SDA: 'OLED_SDA', VCC: '3V3', GND: 'GND' }]];
+  for (const [component, pins] of wiring) {
+    requireFact(component.pins?.length === 4 && new Set(component.pins.map(p => p.pinName)).size === 4 &&
+      component.pins.every(p => Object.hasOwn(pins, p.pinName) && pins[p.pinName] === p.net),
+    `Unsupported or missing wiring for ${component.designator}`);
+  }
+  // Check the saved net view as well, so stale/redundant contract facts cannot disagree.
+  requireFact(contract.nets?.length === 4, 'Expected four module-level nets');
+  for (const name of ['OLED_SCL', 'OLED_SDA', '3V3', 'GND']) {
+    const nets = contract.nets.filter(n => n.name === name);
+    const expected = wiring.flatMap(([c]) => c.pins.filter(p => p.net === name)
+      .map(p => `${c.id}:${p.pinNumber}:${p.pinName}`)).sort();
+    requireFact(nets.length === 1 && JSON.stringify(nets[0].pins?.map(p =>
+      `${p.componentId}:${p.pinNumber}:${p.pinName}`).sort()) === JSON.stringify(expected),
+    `Net ${name} disagrees with component pins`);
+  }
+  const diagnostics = [];
+  const inferred = inferBoardSemantics({ components: contract.components, nets: contract.nets, diagnostics });
+  requireFact(isDeepStrictEqual(contract.semantics, inferred.semantics),
+    'Saved semantic constraints disagree with wiring; rebuild the contract');
+  const base = new URL('../../firmware/f103-oled-smoke/', import.meta.url);
+  const files = {};
+  for (const name of ['main.c', 'startup.s', 'memory.sct', 'build.ps1']) {
+    files[name] = (await readFile(new URL(name, base), 'utf8')).replace(/\r\n/g, '\n');
+  }
+  // Freeze the reviewed baseline: template changes require explicit generator review.
+  const sourceHash = createHash('sha256').update(files['main.c']).digest('hex');
+  requireFact(sourceHash === TEMPLATE_SHA256, 'OLED baseline changed; review the template before generating');
+  files['main.c'] = files['main.c']
+    .replace('No HAL, no Agent-generated board contract.', 'Generated from a validated module-level Board Contract; no HAL.')
+    .replace('#define SCL (1u << 8)', '#include "pin2code_board.h"\n#define SCL PIN2CODE_SCL')
+    .replace('#define SDA (1u << 9)', '#define SDA PIN2CODE_SDA')
+    .replace('(oled_diag.address!=0x3C && oled_diag.address!=0x3D)', '(oled_diag.address!=PIN2CODE_OLED_ADDRESS)');
+  files['pin2code_board.h'] = '#ifndef PIN2CODE_BOARD_H\n#define PIN2CODE_BOARD_H\n' +
+    '#define PIN2CODE_SCL (1u << 8)\n#define PIN2CODE_SDA (1u << 9)\n' +
+    `#define PIN2CODE_OLED_ADDRESS ${d.address7}u\n#endif\n`;
+  if (app) {
+    const vector = '                WHILE vector_index < 74\n                DCD Default_Handler';
+    requireFact(files['startup.s'].includes(vector), 'Unexpected vector table');
+    // Two initial entries precede the loop. SysTick occupies exception slot 15.
+    files['startup.s'] = files['startup.s'].replace(vector, [
+      '                IMPORT SysTick_Handler',
+      '                WHILE vector_index < 74',
+      '                IF vector_index = 13',
+      '                DCD SysTick_Handler',
+      '                ELSE',
+      '                DCD Default_Handler',
+      '                ENDIF',
+    ].join('\n'));
+    files['pin2code_board.h'] = files['pin2code_board.h'].replace('#endif',
+      '#define PIN2CODE_LED_MS ' + app.ledToggleMs + 'u\n' +
+      (app.display === 'uptime-seconds' ? '#define PIN2CODE_UPTIME 1\n' : '') + '#endif');
+  }
+  files['board-contract.json'] = JSON.stringify(contract, null, 2) + '\n';
+  const report = { schemaVersion: '0.1', target: 'f103-oled',
+    template: app ? 'f103-oled-timed' : 'validated-f103-oled-smoke', templateSha256: sourceHash,
+    application: app,
+    contractSha256: createHash('sha256').update(files['board-contract.json']).digest('hex'),
+    configuration: d, source: contract.source, files: Object.keys(files),
+    verification: { compiled: false, flashed: false, hardwareTested: false },
+    limitations: ['Only OLED counters and PC13 blinking are supported',
+      'Software I2C; not F103 HAL support', 'SSD1306 command compatibility does not identify controller silicon',
+      'Historical template validation does not validate a newly generated binary'] };
+  files['pin2code_generation.json'] = JSON.stringify(report, null, 2) + '\n';
+  return { files, report };
+}
+
+const TEMPLATE_SHA256 = '54b69dd41e5c1305c1d35cb74732664c99f4e9201a94a37a880ec2008fd6ff6b';

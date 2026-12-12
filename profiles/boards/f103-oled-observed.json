@@ -1,0 +1,341 @@
+{
+  "schemaVersion": "0.1",
+  "source": {
+    "format": "manual-observed-wiring",
+    "date": "2026-12-10",
+    "description": "User-confirmed module header wiring and SWD diagnostics; NOT an EDA export or chip-package pin map. OLED exact controller unknown."
+  },
+  "components": [
+    {
+      "id": "mcu",
+      "designator": "BOARD1",
+      "device": "STM32F103C8T6",
+      "value": null,
+      "footprint": null,
+      "symbol": null,
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "BOARD1",
+        "DeviceName": "STM32F103C8T6",
+        "Unique ID": "mcu"
+      },
+      "pins": [
+        {
+          "pinNumber": "3V3",
+          "pinName": "3V3",
+          "net": "3V3",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "GND",
+          "pinName": "GND",
+          "net": "GND",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "PB8",
+          "pinName": "PB8",
+          "net": "OLED_SCL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "PB9",
+          "pinName": "PB9",
+          "net": "OLED_SDA",
+          "pinClass": null
+        }
+      ],
+      "role": "mcu",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "STM32F103C8T6"
+        }
+      ]
+    },
+    {
+      "id": "oled",
+      "designator": "OLED1",
+      "device": "OLED_MODULE",
+      "value": null,
+      "footprint": null,
+      "symbol": null,
+      "addIntoBom": false,
+      "convertToPcb": false,
+      "properties": {
+        "Designator": "OLED1",
+        "DeviceName": "OLED_MODULE",
+        "I2C Address": "0x3C",
+        "Unique ID": "oled"
+      },
+      "pins": [
+        {
+          "pinNumber": "GND",
+          "pinName": "GND",
+          "net": "GND",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "SCL",
+          "pinName": "SCL",
+          "net": "OLED_SCL",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "SDA",
+          "pinName": "SDA",
+          "net": "OLED_SDA",
+          "pinClass": null
+        },
+        {
+          "pinNumber": "VCC",
+          "pinName": "VCC",
+          "net": "3V3",
+          "pinClass": null
+        }
+      ],
+      "role": "display",
+      "roleConfidence": "high",
+      "roleEvidence": [
+        {
+          "kind": "device-name",
+          "property": "DeviceName",
+          "value": "OLED_MODULE"
+        }
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "3V3",
+      "pins": [
+        {
+          "componentId": "mcu",
+          "designator": "BOARD1",
+          "device": "STM32F103C8T6",
+          "pinNumber": "3V3",
+          "pinName": "3V3"
+        },
+        {
+          "componentId": "oled",
+          "designator": "OLED1",
+          "device": "OLED_MODULE",
+          "pinNumber": "VCC",
+          "pinName": "VCC"
+        }
+      ]
+    },
+    {
+      "name": "GND",
+      "pins": [
+        {
+          "componentId": "mcu",
+          "designator": "BOARD1",
+          "device": "STM32F103C8T6",
+          "pinNumber": "GND",
+          "pinName": "GND"
+        },
+        {
+          "componentId": "oled",
+          "designator": "OLED1",
+          "device": "OLED_MODULE",
+          "pinNumber": "GND",
+          "pinName": "GND"
+        }
+      ]
+    },
+    {
+      "name": "OLED_SCL",
+      "pins": [
+        {
+          "componentId": "mcu",
+          "designator": "BOARD1",
+          "device": "STM32F103C8T6",
+          "pinNumber": "PB8",
+          "pinName": "PB8"
+        },
+        {
+          "componentId": "oled",
+          "designator": "OLED1",
+          "device": "OLED_MODULE",
+          "pinNumber": "SCL",
+          "pinName": "SCL"
+        }
+      ]
+    },
+    {
+      "name": "OLED_SDA",
+      "pins": [
+        {
+          "componentId": "mcu",
+          "designator": "BOARD1",
+          "device": "STM32F103C8T6",
+          "pinNumber": "PB9",
+          "pinName": "PB9"
+        },
+        {
+          "componentId": "oled",
+          "designator": "OLED1",
+          "device": "OLED_MODULE",
+          "pinNumber": "SDA",
+          "pinName": "SDA"
+        }
+      ]
+    }
+  ],
+  "semantics": {
+    "buses": [
+      {
+        "id": "i2c:OLED_SCL:OLED_SDA",
+        "kind": "i2c",
+        "controller": null,
+        "scl": {
+          "net": "OLED_SCL",
+          "mcuPins": [
+            {
+              "componentId": "mcu",
+              "designator": "BOARD1",
+              "pinNumber": "PB8",
+              "pinName": "PB8"
+            }
+          ]
+        },
+        "sda": {
+          "net": "OLED_SDA",
+          "mcuPins": [
+            {
+              "componentId": "mcu",
+              "designator": "BOARD1",
+              "pinNumber": "PB9",
+              "pinName": "PB9"
+            }
+          ]
+        },
+        "endpoints": [
+          {
+            "componentId": "oled",
+            "designator": "OLED1",
+            "device": "OLED_MODULE",
+            "role": "display",
+            "address": "0x3C",
+            "sclPin": "SCL",
+            "sdaPin": "SDA"
+          }
+        ],
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "connected-pins",
+            "net": "OLED_SCL",
+            "pins": [
+              "BOARD1:PB8",
+              "OLED1:SCL"
+            ]
+          },
+          {
+            "kind": "connected-pins",
+            "net": "OLED_SDA",
+            "pins": [
+              "BOARD1:PB9",
+              "OLED1:SDA"
+            ]
+          }
+        ]
+      }
+    ],
+    "gpio": [],
+    "powerRails": [
+      {
+        "name": "3V3",
+        "category": "positive",
+        "nominalVoltage": 3.3,
+        "pins": [
+          {
+            "componentId": "mcu",
+            "designator": "BOARD1",
+            "device": "STM32F103C8T6",
+            "pinNumber": "3V3",
+            "pinName": "3V3"
+          },
+          {
+            "componentId": "oled",
+            "designator": "OLED1",
+            "device": "OLED_MODULE",
+            "pinNumber": "VCC",
+            "pinName": "VCC"
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "net-name",
+            "net": "3V3",
+            "value": "3V3"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "category": "ground",
+        "nominalVoltage": null,
+        "pins": [
+          {
+            "componentId": "mcu",
+            "designator": "BOARD1",
+            "device": "STM32F103C8T6",
+            "pinNumber": "GND",
+            "pinName": "GND"
+          },
+          {
+            "componentId": "oled",
+            "designator": "OLED1",
+            "device": "OLED_MODULE",
+            "pinNumber": "GND",
+            "pinName": "GND"
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "net-name",
+            "net": "GND",
+            "value": "GND"
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "stats": {
+    "componentCount": 2,
+    "pinCount": 8,
+    "connectedPinCount": 8,
+    "netCount": 4,
+    "busCount": 1,
+    "gpioSignalCount": 0,
+    "powerRailCount": 2,
+    "errorCount": 0,
+    "warningCount": 0
+  },
+  "deployment": {
+    "target": "f103-oled",
+    "clock": "reset-hsi-8mhz",
+    "transport": "software-i2c",
+    "displayProtocol": "ssd1306-compatible",
+    "width": 128,
+    "height": 64,
+    "address7": 60,
+    "heartbeatPin": "PC13",
+    "heartbeatMode": "open-drain-2mhz",
+    "evidence": [
+      "D33: PC13 blink observed",
+      "D37: PB8/PB9 single ACK at 0x3C",
+      "D38: PIN2CODE screen visually confirmed"
+    ],
+    "limitations": [
+      "Supply/pull-up values and full schematic not measured",
+      "Original intermittent failure cause unconfirmed"
+    ]
+  }
+}

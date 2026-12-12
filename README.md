@@ -14,53 +14,86 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 工程读取 MCU、元件、引脚和网络，生成可审阅的 Board Contract，再据此生成、
 修改并验证嵌入式代码。
 
-## 当前阶段
+## 当前进度
 
-项目已完成第一个技术纵切面：
+- 嘉立创 EDA 工程可导出网表、提取板级契约、检查连接、生成 STM32 HAL 模板并分析 ECO。G030 模板尚未完成整机验收。
+- F103 OLED 使用手工记录的接线契约，可配置闪灯间隔和运行秒数显示。计时版已通过 Keil 编译、实板烧录校验和运行数据读回。画面待目视确认，断连恢复仅经过主机模拟。
+- DeepSeek 已跑通生成与编译调用。OpenAI、千问适配尚未实测。Agent 暂不支持任意应用生成、自动修复或烧录。
 
-- 通过嘉立创 EDA CLI 打开隔离测试工程；
-- 从真实原理图导出 `JLCEDA` JSON 网表和 `Protel2` 文本网表；
-- 从 `JLCEDA` 网表构建 Board Contract；
-- 校验重复位号、单引脚网络等常见问题；
-- 推断 MCU、传感器、显示屏、LED、按键和基础无源器件角色；
-- 识别 I²C 总线的 SCL/SDA、MCU 引脚、端点、地址和证据；
-- 识别按键/LED GPIO、有效电平及 3V3/GND 电源轨；
-- 从 Board Contract 生成 STM32 HAL 板级头文件；
-- 比较旧/新 Board Contract，分析 ECO 改版影响并定位源代码行；
-- 使用真实网表样本运行自动化测试。
-- 通过 `pin2code inspect` 直接从 `.eprj3` 工程生成 Board Contract。
-- 建立公开 GitHub 仓库和连续开发提交。
+## 本地验证
 
-已实现模板式代码生成和第一版 Agent 工具循环，提供 DeepSeek、OpenAI、千问的
-Chat Completions 工具调用适配。已通过 56 项本地测试；2026-12-08 使用 DeepSeek
-官方 `deepseek-flash` 完成生成、缺少 MCU、ECO 三个真实 API 案例的自动检查。
-OpenAI/千问尚未实测，目标 MCU 完整工程编译、自动修复、烧录和实板验收尚未完成。
-模型自然语言回答仍需审阅，自动检查通过不等于完整工程验收。
+使用 Node.js 22 或更高版本，在项目根目录执行。第一条运行测试，有 GCC 时会编译并运行 OLED 故障模拟。第二条使用本机 ARMCC 5 生成并编译固件。两条命令都不调用模型或访问开发板。
 
-### 首块实物验证板
+```powershell
+node --test
+node scripts/f103-build-check.js
+```
 
-优先使用用户已有的 Type-C STM32F103C8T6 核心板，暂不要求另购 F411。
-2026-12-09 已通过 ST-Link / SWD 完成只读连接：Cortex-M3 r1p1、
-SWD DPIDR `0x1BA01477`、DBGMCU_IDCODE `0x00006410`，
-Flash 容量寄存器 `0x1FFFF7E0` 返回 `0x0040`（64KB）；探针报告电压约 3.27V。
-这仅确认调试连接和报告的芯片信息，不代表 F103 固件适配已完成，亦不能据此鉴定芯片真伪。
-本次未执行暂停、复位、擦除或烧录命令，原板程序未被覆盖。
-已新增独立 [F103 启动测试工程](firmware/f103-smoke/README.md)，使用本机 Keil ARMCC 5
-编译、链接并导出 BIN/HEX 成功（BIN 548 字节）。使用内部 HSI，提供 heartbeat 和
-PC13 开漏闪灯候选测试；PC13 与实物 LED 的连接仍待验证。
-该工程不是现有 G030 HAL 生成器的 F103 适配。2026-12-09 经用户授权，已备份并校验原 64KB Flash，
-完成首次烧录、校验和复位运行；heartbeat 两秒内由 2 增至 6。用户已确认板载 LED 持续闪烁，
-OLED 和 Agent 完整应用实板验收尚未完成。
+构建脚本可依次指定输出目录和编译器目录。成功退出 0，失败退出 1。
+诊断字段和接线见 [OLED 测试说明](firmware/f103-oled-smoke/README.md)。
+
+## F103 OLED 生成目标
+
+### 用中文配置应用
+
+在项目根目录运行下面的命令，可离线生成并编译应用。输出目录必须尚不存在。
+
+```powershell
+node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-oled --app "LED每隔1秒翻转一次，OLED显示运行时间" --output-dir artifacts/f103-timed
+& .\artifacts\f103-timed\build.ps1
+```
+
+- `--app` 使用本地规则解析，可单独指定其中一项。未指定 LED 时每 500 毫秒翻转，未指定显示内容时保留帧计数。不传此参数继续使用原测试模式。
+- 支持“让 LED 每隔一秒闪烁”“LED每250毫秒翻转一次”“OLED显示运行时间”。闪烁间隔指两次状态翻转之间的时间，范围 50 至 60000 毫秒。无法完整解析或重复指定同一项时停止生成。
+- Agent 也接受相同的 `--app`，用 `--task` 指定生成或编译任务。应用参数可在生成报告的 application 字段核对。
+- 实板预期为 PC13 每秒切换一次，完整亮灭周期两秒。OLED 显示 PIN2CODE、SEC 和十位运行秒数。计时从 SysTick 启动算起，复位后清零，精度取决于内部振荡器。
+
+2026-12-12 实板记录见 D46。PC13 输出电平有切换，OLED 地址为 0x3C。运行时间从 19 秒增至 24 秒，成功发送帧数从 11 增至 14。全屏刷新慢于秒计数，画面可能跳秒。
+
+### 默认测试模式
+
+新增 `--target f103-oled`：从显式接线契约生成完整 ARMCC 5 工程。
+当前仅支持已实测的 F103C8T6、PB8/PB9 软件 I²C、0x3C、SSD1306 指令兼容的
+128×64 显示配置和 PC13 开漏心跳。它不是通用 F103 HAL 适配，也不生成任意应用。
+
+```powershell
+node src/cli.js generate profiles/boards/f103-oled-observed.json --target f103-oled --output-dir artifacts/f103-generated
+& .\artifacts\f103-generated\build.ps1
+```
+
+输出目录必须尚不存在。工程包含主程序、启动文件、内存布局、构建脚本、板级头文件、
+输入契约副本和生成报告；报告记录输入及模板哈希。编译需要可用的 Keil ARMCC 5，
+路径可通过 `build.ps1 -CompilerBin` 指定。生成与构建命令均不自动烧录。
+
+Agent 命令同样支持 `--target f103-oled`，由操作者指定，模型不能自行更改目标或接线。
+`profiles/boards/f103-oled-observed.json` 是人工整理的模块接线记录，依据用户确认与
+实板日志；不是嘉立创导出网表，也不是 MCU 封装引脚图。地址来源为实测 ACK，
+显示协议来源为兼容性实测，不代表控制器型号鉴定。改接线需重新验证并扩展目标支持。
+
+## Agent 编译工具
+
+Agent 已增加 `compile_firmware`，先调用 `generate_firmware`，再编译本次运行最新生成的
+`f103-oled` 工程。目标和编译器目录由操作者设置，工具只接受空参数，不接受模型给出的
+文件路径或命令。默认编译器为 `D:\Keil_v5\ARM\ARMCC\bin`，可用
+`--compiler-bin <目录>` 指定 ARMCC 5。其他生成目标暂不支持编译。
+
+构建使用固定工具和参数直接启动进程，不执行生成目录的 PowerShell 脚本。
+每次创建全新构建目录，检查生成时源文件哈希、工具退出状态、非空产物、BIN 容量及
+启动向量，再记录产物 SHA256。失败会保存退出码和编译器输出，不会沿用旧产物报成功。
+
+编译记录保存在 compile-report.json 和 run.json。复查同一份契约保留编译状态，契约变化、复查失败或重新生成会使当前结果失效。只要尝试过编译，最终答复就依据工具记录生成，模型原文保留在 turns。若结束时没有有效的编译成功记录，曾尝试编译的会话返回非零退出码。
+
+运行 `node scripts/deepseek-f103-build-check.js` 会向 DeepSeek 官方接口发送接线契约、任务和工具结果，包括本地路径、日志和产物元数据。脚本使用本机 ARMCC 5，并校验 BIN 哈希和启动向量。
 
 ## Agent 最小闭环
 
-模型根据自然语言任务调用 `inspect_board`、`generate_firmware` 和 `analyze_eco`。
+模型根据自然语言任务调用 `inspect_board`、`generate_firmware` 、`compile_firmware` 和 `analyze_eco`。
 启动时先提取板级事实，避免模型在没有工程证据时回答。输出只写入本次运行的新目录。
 模型不能自行指定文件路径、执行 Shell、修改时钟或猜测 I²C 时序。
 
-此版本生成的是现有固定应用模板，不支持任意自然语言需求自动编程。
+应用生成范围限于现有模板和上面列出的中文指令。
 ECO 工具目前输出影响分析，不自动修改旧固件。运行状态 `answered` 仅表示模型已回答，
-不代表需求全部实现；编译、烧录、实板验证状态独立记录，当前均为 `false`。
+不代表需求全部实现；编译、烧录、实板验证状态独立记录，只有编译可由当前工具验证。
 
 ### 本地配置
 
@@ -344,15 +377,6 @@ const contract = buildBoardContract(netlistText);
 - 缺少证据时停止并向用户报告，不猜测连接。
 - 生成结果必须可检查、可复现、可追溯。
 
-详细开发过程见 [DEV_LOG.md](DEV_LOG.md)。
+## 开发与发布
 
-### OLED 实板检测进度
-
-2026-12-09 新增 `firmware/f103-oled-smoke`，编译、烧录校验通过。
-PB6/PB7 地址扫描遇到 SCL 拉高超时，尚未确认设备地址或发送显示初始化；
-后续读回两线均高，故障原因待接线与电气检查。此项尚未通过实板验收。
-用户随后确认 OLED 实际接线为 SCL→PB8、SDA→PB9，固件已同步并重新烧录。
-重测发现 SDA 低，有限总线恢复未解决；尚待完整断电与接线核对，仍未通过 OLED 验收。
-
-用户重接后再次复位检测，SDA 仍读低，未发现设备应答；主程序心跳正常。
-模块曾偶发不显示是用户提供的历史信息，故障原因尚未确定，需隔离线材、供电和模块。
+每次开发完成后，运行相关测试，更新本页和[开发日志](DEV_LOG.md)，再将代码、测试与文档一同提交到 GitHub 并核对远端版本。密钥、原板备份、构建产物和本地运行日志保留在本机。

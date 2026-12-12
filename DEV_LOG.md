@@ -2230,3 +2230,100 @@ D:\EDAproject\hw-test-weact-f411-derived
 - 探针目标电压 3.268663V，仅代表目标板电压，不能证明 OLED VCC 引脚供电正常。
 - 总线仍未空闲，未完成地址扫描或显示命令发送；不能据此确定 OLED 损坏。
 - 下一步隔离接线、杜邦线、供电/共地与模块故障；日志 outputs/f103-oled-smoke/reconnect-retest.log。
+## D37 · 2026-12-10 · OLED 通信与显示发送验证通过，待目视确认
+
+- 用户提供照片：Keil 示例显示 HelloWorld、12345 -66、AA55 和二进制字符串，未见明显乱码；用户称未改接线，疑似接触不良，随后反馈稳定观察“没问题”。故障根因仍未确定。
+- 切换固件前完整备份并 verify_image 校验当前 64KB Flash，备份 outputs/oled-keil-backup-20261210/working-keil-64k.bin。
+- 备份 SHA256：e140a76be4cf10bcc9365f9dfadd620184efd8215ef0f90e29378bcc14b68367。
+- 烧录既有 PB8/PB9 OLED 独立测试固件，Verified OK，未改源代码。
+- 运行检测到唯一设备地址 0x3C，ACK 位图第二字 0x10000000；stage=3、error=0、idle=3。
+- 两次采样间隔 5 秒，frames 从 1 到 3，heartbeat 从 1 到 3；证明持续发送成功，不据此声称精确刷新率或长期稳定性。
+- 当前程序显示目标为 PIN2CODE、OLED OK、递增计数及边框，等待用户目视确认；不能凭 ACK 鉴定控制器型号。
+- 日志 outputs/f103-oled-smoke/retest-20261210.log；当前保持测试固件运行，原始及 Keil 程序备份均保留。
+- 这是独立实板测试，不代表 Agent 生成代码的完整硬件验收。
+## D38 · 2026-12-10 · 用户确认 PIN2CODE OLED 画面显示
+
+- 用户对 PIN2CODE、OLED OK、递增数字和边框的确认反馈为“显示了”。
+- 结合 D37 的唯一地址 0x3C、stage=3/error=0 和递增 frames，独立 OLED 实板显示测试验收通过。
+- 当前实测接线 SCL→PB8、SDA→PB9，测试采用软件 I²C；本轮未重新烧录或修改固件。
+- README 与测试工程说明同步更新；既有原始程序、Keil 程序备份及诊断日志保留。
+- 此前间歇不显示的根因尚未查明，不将“疑似接触不良”记为确定结论；未作长期稳定性或芯片型号鉴定。
+- 下一阶段将已验证的 F103/OLED 配置接入 Board Contract 与生成流程，完成生成代码的目标编译及实板验证；当前通过的是独立人工编写测试工程。
+## D39 · 2026-12-10 · F103 OLED 契约生成、目标编译与实板读回
+
+- 新增 profiles/boards/f103-oled-observed.json：明确标注人工模块接线记录而非 EDA 导出，保留未知控制器及间歇故障等限制。
+- 新增生成目标 f103-oled，支持已验证的 F103C8T6、PB8/PB9、0x3C、128×64 SSD1306 指令兼容、PC13 开漏心跳和 HSI 默认时钟。
+- 验证器拒绝不支持的 MCU/引脚/地址/时钟、缺少部署证据、组件与网络/语义视图不一致、有 error 诊断的契约；不静默忽略额外硬件。
+- 采用已实测独立工程作为固定模板，对主程序标准化换行并校验 SHA256，防止未审阅模板变化。
+- 生成可独立编译的 main/startup/scatter/build、板级头文件、契约副本与含哈希的报告；仅写入新目录，避免混入旧构建产物。
+- CLI 和 Agent 增加 --target f103-oled，模型仍只可调用固定生成工具；生成报告保留 compiled/flashed/hardwareTested=false。
+- 基线 56 项通过；新增 4 项集成/拒绝测试后共 60 项通过。Agent 用离线脚本模型执行真实 inspect/generate 工具，没有外发请求。
+- 最终生成目录 D:/GPTData/2026-12-08/n-h/outputs/f103-generated-20261210；Keil ARMCC 5 编译链接通过，ROM 1720 字节。
+- BIN SHA256：43466472fef74b4f784fa0fbf34fa3c24e69addad13de7fd20d52432b873863a。
+- 烧录并 Verified OK；stage=3/error=0/count=1/address=0x3C/idle=3；间隔 5 秒读取 frames=1→3。
+- 本次新生成版本硬件通信读回通过，目视结果尚待用户确认；不把旧模板的目视确认移作新二进制证据。
+- 编译及烧录由本轮开发工具执行，尚不是 Agent 自动编译/烧录能力；未调用真实 DeepSeek，未提交或推送。
+- README 和 HANDOFF 顶部更新，旧故障与旧基线记录保留为历史。
+## D40 · 2026-12-10 · 用户确认生成固件正常显示
+
+- 用户针对 D39 新生成并烧录的固件反馈“正常显示”，完成本次生成产物的目视验收。
+- 结合 D39 编译结果、Verified OK 与运行读回，接线契约→生成工程→目标编译→烧录→实板显示链路通过。
+- 验收仅对应输出 f103-generated-20261210 的固件，BIN SHA256：43466472fef74b4f784fa0fbf34fa3c24e69addad13de7fd20d52432b873863a。
+- 独立 hardware-acceptance.json 记录本次事后验收，保留原生成报告的生成时验证状态，不把历史验收泛化到后续生成产物。
+- README 和 HANDOFF 已更新。本轮仅写验收文档，没有重新编译、烧录、调用模型 API、提交或推送。
+- Agent 自动编译/烧录尚未实现，真实 DeepSeek 的 F103 目标工具调用尚未实测；此前间歇接触问题的根因仍未确认。
+## D41 · 2026-12-10 · Agent 编译工具与验证记录
+
+- 新增 compile_firmware：仅编译本轮最新生成的 f103-oled 工程；模型参数固定为空，编译器目录由操作者 --compiler-bin 设置。
+- 不调用生成的 build.ps1，不使用 shell；固定 ARMCC/ARMASM/ARMLINK/FROMELF 参数，设置超时、输出上限和隐藏窗口。
+- 每次独立 build-agent-* 目录，构建前后核对生成时源码哈希；检查非空 AXF/BIN/HEX/map、64KB BIN 上限与 Cortex-M3 启动向量。
+- compile-report.json 保存每步退出码、stdout/stderr、输入哈希与产物哈希，失败返回结构化错误。编译状态只有真实校验成功才置 true。
+- run.json 保存编译结果；重新 inspect/generate 或重试 compile 会清除旧编译通过状态；CLI 不再固定输出“未编译”，编译失败退出非零。
+- 新增 6 项测试，涵盖失败/超时、缺产物、旧产物隔离、非法向量、源码改变、工具参数与状态失效；共 66 项通过。
+- 新增 scripts/f103-build-check.js：离线脚本 provider 驱动真实 Agent 工具与本机 Keil，不发模型 API 请求、不访问开发板。
+- 真实成功运行 outputs/agent-f103-build-20261210/run-1OINJ3；compiled=true，flashed/hardwareTested=false。
+- 成功 BIN 1720 字节，SHA256=43466472fef74b4f784fa0fbf34fa3c24e69addad13de7fd20d52432b873863a，与 D40 已验收版本一致，但不继承本次硬件验证状态。
+- 真实失败运行 outputs/agent-f103-build-failure-20261210/run-EuJMjY，使用不存在的编译器目录，返回 COMPILER_FAILED，compiled=false。
+- 当前编译只适配固定 F103 工程，不含 G030 完整编译、自动修复或烧录工具。真实 DeepSeek 调用新增编译工具仍待实测。
+- README/HANDOFF 同步更新；本轮未烧录、未提交或推送。
+## D42 · 2026-12-10 · DeepSeek F103 编译实测准备，等待外发确认
+
+- 新增 scripts/deepseek-f103-build-check.js，使用官方 DeepSeek 配置驱动真实生成/编译工具，自动检查工具调用、最终验证状态和 BIN 哈希，输出 acceptance-summary.json。
+- 默认只接受 api.deepseek.com；加载本地 .env，不打印密钥，不访问开发板，不烧录。
+- 本地配置检查通过：deepseek-flash，https://api.deepseek.com/chat/completions；脚本语法检查通过。
+- 实际执行在进程启动前被自动审批拒绝：审批要求用户明确确认这份新增 F103/OLED 接线契约、工具结果和派生项目数据向 DeepSeek 官方外发。
+- 本轮未调用 API、未生成或编译新产物，真实模型 F103 编译验收仍待执行。
+- 待确认外发范围：profiles/boards/f103-oled-observed.json、任务描述、工具返回的生成报告/本地路径、编译日志及产物元数据。该脚本不上传固件二进制、原板备份或 .env 文件；API 密钥仅用于认证。
+## D43 · 2026-12-12 · DeepSeek 实测复核与启动向量纠正
+
+- 用户确认 D42 外发范围后，官方 deepseek-flash 在 run-UrnLOj 完成生成与编译。原回答误报 SP 0x20005030 和复位向量 0x08000105。
+- 从原 BIN 前八字节与 map 独立核对，实际 SP 为 0x20000830，复位向量为 0x08000145，去除 Thumb 标志后入口为 0x08000144。
+- 编译报告新增十六进制字段。当前编译任务直接用工具结果生成最终答复，模型原文保留在 turns。验收脚本对照 BIN 核验向量及哈希。
+- 新增模型误报地址和烧录状态的成功、失败回归用例，共 67 项通过。
+- 官方复测 outputs/deepseek-f103-build-20261212/run-UOmzAY 自动检查通过，最终答复与 BIN 一致。1720 字节 BIN 与 D40 哈希一致。本次未烧录、未实板复测。
+
+## D44 · 2026-12-12 · 编译状态与 OLED 异常恢复
+
+- 保留同一契约复查前的编译证据。契约变化或重新生成后，旧产物不再代表当前结果。增加失败后复查、重新生成和退出码测试。
+- 语义和源文件哈希表按结构比较，允许对象键重排，仍拦截值变化。
+- OLED 通信失败后按 2、4、8 个心跳周期退避，重新扫描和初始化。诊断区新增四个字段。主机模拟覆盖 SCL 超时、SDA 被拉低、地址不符、无应答、刷新中断及恢复。
+- 本地测试 70 项通过，0 跳过。离线 Agent 调用 ARMCC 5 构建成功，输出位于 outputs/f103-recovery/run-ObNQab。BIN 1896 字节，SHA256 0405c05b39e41ad005f4e189a53f25efe152360d3ecb27544b89edee510df5a6。map 中 oled_diag 位于 0x20000008，长度 64 字节。
+- 本轮未调用外部模型，未烧录。新固件的实板显示与故障恢复待验证。
+
+## D45 · 2026-12-12 · 中文闪灯与运行时间指令
+
+- generate 与 agent 新增 --app。规则解析产生 LED 翻转间隔和 OLED 显示模式，拒绝部分匹配、冲突和越界参数。
+- 计时版采用 1 ms SysTick 中断，屏幕恢复过程中 LED 和秒计数独立运行。未传 --app 时仍使用轮询版。
+- 72 项测试通过，0 跳过。离线工具链生成并编译 outputs/f103-timed/run-JlwasA，BIN 1972 字节，SHA256 739a14aaf52a5bdae910fac83597a24f8b4b6333112ecdee6290533611d240fd。向量表第 15 号入口和 map 的 SysTick_Handler 均为 0x0800014D，oled_diag 为 0x2000001C。
+- 未调用在线模型，未烧录。实板计时和显示待复测。
+
+## D46 · 2026-12-12 · 计时版实板烧录与读回
+
+- ST-Link 读取两次 64 KiB Flash，备份 SHA256 均为 7463f7e7d26ffcea630fa1c142318f8f38c077199d1d71928d01eacd1eaa0850。首次 UID 字符串检查因前导零停止，逐字数值核对一致后写入 D45 HEX，OpenOCD 校验通过并复位。
+- 运行 2、3、6 秒时 PC13 输出分别为高、低、高。19 至 24 秒间 frames 从 11 增至 14，stage=3，error=0，唯一地址 0x3C，失败及重试次数均为零。全屏更新可能跳秒，后续可改为局部刷新。未注入实板断连，目视结果待确认。
+- 备份及日志位于 outputs/f103-timed/run-JlwasA/hardware-20261212-183918。
+
+## D47 · 2026-12-12 · 固化文档与发布流程
+
+- 在 AGENTS.md 和 README.md 记录每次开发后的测试、文档更新、GitHub 推送和远端核对步骤。
+- 本次整理 F103 OLED 接线契约、生成器、编译工具、计时固件和回归测试。原板备份与运行日志留在本地。
