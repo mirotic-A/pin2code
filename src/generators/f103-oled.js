@@ -149,6 +149,7 @@ async function renderFirmware(contract, app, needsButton, d) {
     .replace('No HAL, no Agent-generated board contract.', 'Generated from a validated Board Contract; no HAL.')
     .replace('#define SCL (1u << 8)', '#include "pin2code_board.h"\n#define SCL PIN2CODE_SCL')
     .replace('#define SDA (1u << 9)', '#define SDA PIN2CODE_SDA')
+    .replaceAll('(IDR>>8)&3', '(IDR>>PIN2CODE_SCL_BIT)&3')
     .replace('(oled_diag.address!=0x3C && oled_diag.address!=0x3D)', '(oled_diag.address!=PIN2CODE_OLED_ADDRESS)');
   if (alternate) {
     // PB6/7 occupy the top two nibbles of GPIOB_CRL. Preserve PB0..5.
@@ -161,6 +162,7 @@ async function renderFirmware(contract, app, needsButton, d) {
       'Unexpected GPIOB initialization');
   }
   files['pin2code_board.h'] = '#ifndef PIN2CODE_BOARD_H\n#define PIN2CODE_BOARD_H\n' +
+    `#define PIN2CODE_SCL_BIT ${sclBit}u\n` +
     `#define PIN2CODE_SCL (1u << ${sclBit})\n#define PIN2CODE_SDA (1u << ${sclBit+1})\n` +
     `#define PIN2CODE_OLED_ADDRESS ${d.address7}u\n#endif\n`;
   if (app) {

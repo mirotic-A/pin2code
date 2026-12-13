@@ -16,6 +16,8 @@ test('PB6/PB7 changes both software I2C lines and GPIO configuration, leaving PB
   assert.match(files['pin2code_board.h'],/SCL \(1u << 6\)\s+#define PIN2CODE_SDA \(1u << 7\)/);
   assert.ok(files['main.c'].includes('R(0x40010C00u)=(R(0x40010C00u)&0x00FFFFFFu)|0x66000000u;'));
   assert.doesNotMatch(files['main.c'],/40010C04|PB8|PB9/);
+  assert.equal(files['main.c'].split('(IDR>>PIN2CODE_SCL_BIT)&3').length-1,2);
+  assert.match(files['pin2code_board.h'],/PIN2CODE_SCL_BIT 6u/);
   assert.equal(report.verification.hardwareTested,false);
   const original = await generateF103Oled(buildBoardContract(text),app);
   assert.deepEqual(original.report.configuration.oledPins,{scl:'PB8',sda:'PB9'});

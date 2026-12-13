@@ -124,7 +124,9 @@ node scripts/f103-build-check.js agent-runs/f103-eda "D:/Keil_v5/ARM/ARMCC/bin" 
 node scripts/f103-build-check.js agent-runs/f103-eda "D:/Keil_v5/ARM/ARMCC/bin" "LED每隔1秒翻转一次，OLED多功能页面切换" fixtures/board-contract/f103-oled-pb67-netlist.json
 ```
 
-2026-12-13 本机 ARMCC 5 从改版工程与精简网表生成的 BIN 均为 SHA-256 `353e15ca7b49c9db2641d333ded3cd58af3312fec4369bb5f825359c74e53b54`。编译和比较无需改线。实板仍接 PB8/PB9 时请使用原版固件。
+2026-12-13 修正了 PB6/PB7 启动和故障恢复时的总线空闲检测。旧版（哈希开头 `353e15ca`）误读 PB8/PB9，可能导致黑屏，请重新生成。两版均为 2720 字节，不能按文件大小区分。本机 ARMCC 5 从改版工程与精简网表生成的修复版 BIN 均为 SHA-256 `35ed902d6cd96524d59df47c8531adefd8e2d11625a432778fcaf701eb0374ec`。
+
+使用 `node --test tests/oled-recovery.test.js` 在主机上分别模拟两种接线的总线异常、重试和恢复。编译和模拟无需改线。实板仍接 PB8/PB9 时请使用原版固件。要验证改版，断开全部供电后将 SCL 改接 PB6、SDA 改接 PB7，保持电源、地线及按键原接法。重新上电后检查工作台的目标接线、固件哈希及备份，再确认烧录。启动后检查 SEC 秒数递增，单击切换至 KEY，再单击切换至 ERR。
 
 ### 用自然语言生成并编译
 
