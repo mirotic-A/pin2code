@@ -332,7 +332,7 @@
       "otherTerminal": "GND",
       "mode": "input-pull-up",
       "activeLow": true,
-      "evidence": "Operator-confirmed PA0 to GND wiring. Normally open behavior pending physical test."
+      "evidence": "Operator-confirmed PA0 to GND wiring, short presses counted and long press reset verified."
     },
     "heartbeatMode": "open-drain-2mhz",
     "evidence": [

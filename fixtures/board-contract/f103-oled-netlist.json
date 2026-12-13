@@ -1,0 +1,99 @@
+{
+  "version": "2.0.0",
+  "projectId": "f103-oled-example",
+  "components": {
+    "J1": {
+      "props": {
+        "Unique ID": "J1",
+        "Designator": "J1",
+        "DeviceName": "1X4P",
+        "Name": "OLED 128x64",
+        "Module": "OLED_MODULE",
+        "I2C Address": "0x3C"
+      },
+      "pinInfoMap": {
+        "1": {
+          "number": "1",
+          "name": "1",
+          "net": "GND"
+        },
+        "2": {
+          "number": "2",
+          "name": "2",
+          "net": "3V3"
+        },
+        "3": {
+          "number": "3",
+          "name": "3",
+          "net": "OLED_SCL"
+        },
+        "4": {
+          "number": "4",
+          "name": "4",
+          "net": "OLED_SDA"
+        }
+      }
+    },
+    "U1": {
+      "props": {
+        "Unique ID": "U1",
+        "Designator": "U1",
+        "DeviceName": "STM32F103C8T6",
+        "Name": "STM32F103C8T6"
+      },
+      "pinInfoMap": {
+        "2": {
+          "number": "2",
+          "name": "PC13-TAMPER-RTC",
+          "net": "LED_PC13"
+        },
+        "10": {
+          "number": "10",
+          "name": "PA0-WKUP",
+          "net": "KEY_N"
+        },
+        "23": {
+          "number": "23",
+          "name": "VSS_1",
+          "net": "GND"
+        },
+        "24": {
+          "number": "24",
+          "name": "VDD_1",
+          "net": "3V3"
+        },
+        "45": {
+          "number": "45",
+          "name": "PB8",
+          "net": "OLED_SCL"
+        },
+        "46": {
+          "number": "46",
+          "name": "PB9",
+          "net": "OLED_SDA"
+        }
+      }
+    },
+    "SW1": {
+      "props": {
+        "Unique ID": "SW1",
+        "Designator": "SW1",
+        "DeviceName": "Key_TH_6x6x4.5",
+        "Name": "KEY",
+        "Active Level": "low"
+      },
+      "pinInfoMap": {
+        "1": {
+          "number": "1",
+          "name": "1",
+          "net": "KEY_N"
+        },
+        "3": {
+          "number": "3",
+          "name": "3",
+          "net": "GND"
+        }
+      }
+    }
+  }
+}

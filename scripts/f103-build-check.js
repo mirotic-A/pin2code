@@ -1,11 +1,11 @@
 // Local acceptance harness: scripted decisions, real Agent tools and ARMCC processes.
-// No model API requests, no board access. Usage: node scripts/f103-build-check.js [output-dir] [compiler-bin]
+// No model API requests, no board access. Arguments: [output-dir] [compiler-bin] [app] [project-or-netlist]
 import { fileURLToPath } from 'node:url';
 import { runAgent } from '../src/agent/runner.js';
 
 const calls = ['generate_firmware', 'compile_firmware'];
 const result = await runAgent({
-  input: fileURLToPath(new URL('../profiles/boards/f103-oled-observed.json', import.meta.url)),
+  input: process.argv[5] ?? fileURLToPath(new URL('../profiles/boards/f103-oled-observed.json', import.meta.url)),
   target: 'f103-oled', app: process.argv[4], task: process.argv[4] ?? '生成并编译 F103 OLED 固定测试工程，不烧录。',
   outputDir: process.argv[2] ?? 'agent-runs/f103-build-check', compilerBin: process.argv[3],
 }, { provider: { metadata: { provider: 'offline-acceptance', requestedModel: 'scripted-no-network' },

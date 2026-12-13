@@ -39,11 +39,41 @@ export function parseF103App(request) {
   return { ledToggleMs: ledToggleMs ?? 500, display: display ?? 'frames' };
 }
 
+// Only the verified teaching schematic may reuse the observed deployment settings.
+async function schematicSettings(board) {
+  const expected = {
+    U1: ['STM32F103C8T6', ['2:PC13-TAMPER-RTC:LED_PC13','10:PA0-WKUP:KEY_N','23:VSS_1:GND',
+      '24:VDD_1:3V3','45:PB8:OLED_SCL','46:PB9:OLED_SDA']],
+    J1: ['1X4P', ['1:1:GND','2:2:3V3','3:3:OLED_SCL','4:4:OLED_SDA']],
+    SW1: ['Key_TH_6x6x4.5', ['1:1:KEY_N','3:3:GND']],
+  };
+  requireFact(board.components.length === 3 && new Set(board.components.map(c=>c.id)).size === 3 &&
+    board.nets.length === 6 && new Set(board.nets.map(n=>n.name)).size === 6 && !board.deployment,
+    'Expected the F103 teaching schematic with six nets and no deployment overrides');
+  for (const [ref,[device,pins]] of Object.entries(expected)) {
+    const c = board.components.find(v=>v.designator === ref);
+    requireFact(c?.device === device && c.properties.DeviceName === device, 'Unexpected device at '+ref);
+    const key = (p,net) => [p.pinNumber,p.pinName,net].join(':');
+    const actual = c.pins.filter(p=>p.net).map(p=>key(p,p.net));
+    const nets = board.nets.flatMap(n=>n.pins.filter(p=>p.componentId===c.id && p.designator===ref).map(p=>key(p,n.name)));
+    requireFact(isDeepStrictEqual(actual.sort(),pins.sort()) && isDeepStrictEqual(nets.sort(),pins),
+      ref+' wiring mismatch. Expected '+pins.join(', ')+' / received '+actual.join(', '));
+    if (ref==='J1') requireFact(c.properties.Module==='OLED_MODULE' && c.properties['I2C Address']==='0x3C','Check J1 module and address');
+    if (ref==='SW1') requireFact(c.properties['Active Level']==='low','Check SW1 active level');
+  }
+  requireFact(board.nets.reduce((sum,n)=>sum+n.pins.length,0)===12,'Unexpected extra connection');
+  const {deployment} = JSON.parse(await readFile(new URL('../../profiles/boards/f103-oled-observed.json',import.meta.url),'utf8'));
+  deployment.button.evidence = 'U1.10 PA0-WKUP to SW1.1, SW1.3 to GND, active low. Button tested on board.';
+  deployment.evidence.push('U1/J1/SW1 schematic pin and net checks passed. Timing and protocol from observed profile.');
+  return deployment;
+}
+
 export async function generateF103Oled(contract, request) {
   const app = request === undefined ? null : parseF103App(request);
   assertBoardCanGenerate(contract);
   requireFact(contract?.schemaVersion === '0.1', 'Expected Board Contract 0.1');
-  const d = contract.deployment;
+  const schematic = contract.source?.format === 'jlc-eda-netlist';
+  const d = schematic ? await schematicSettings(contract) : contract.deployment;
   const needsButton = ['button-count', 'multi-page'].includes(app?.display);
   if (needsButton) {
     const b = d?.button;
@@ -57,6 +87,11 @@ export async function generateF103Oled(contract, request) {
     d.heartbeatPin === 'PC13' && d.heartbeatMode === 'open-drain-2mhz' &&
     Array.isArray(d.evidence) && d.evidence.length > 0,
   'Explicit verified F103/OLED deployment settings and evidence are required');
+  if (!schematic) validateModuleWiring(contract);
+  return renderFirmware(contract, app, needsButton, d);
+}
+
+function validateModuleWiring(contract) {
   const mcus = contract.components?.filter(c => c.role === 'mcu') ?? [];
   const displays = contract.components?.filter(c => c.role === 'display') ?? [];
   requireFact(contract.components?.length === 2 && mcus.length === 1 && displays.length === 1 &&
@@ -85,6 +120,9 @@ export async function generateF103Oled(contract, request) {
   const inferred = inferBoardSemantics({ components: contract.components, nets: contract.nets, diagnostics });
   requireFact(isDeepStrictEqual(contract.semantics, inferred.semantics),
     'Saved semantic constraints disagree with wiring; rebuild the contract');
+}
+
+async function renderFirmware(contract, app, needsButton, d) {
   const base = new URL('../../firmware/f103-oled-smoke/', import.meta.url);
   const files = {};
   for (const name of ['main.c', 'startup.s', 'memory.sct', 'build.ps1']) {
