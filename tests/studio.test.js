@@ -43,6 +43,7 @@ test('studio reopens listed projects, checks wiring before AI and keeps board da
   assert.equal((await post({...local,project:'../PrivateBoard'})).status,422);
   const first = await (await post({...local,project})).json();
   assert.equal(first.stats.connectedPinCount,12);
+  assert.deepEqual(first.oledPins,{scl:'PB8',sda:'PB9'});
   assert.equal(first.source.pageName,'P1');
   const second = await (await post({...local,project,ai:true})).json();
   assert.equal(second.plan.model,'test-model');
@@ -51,6 +52,11 @@ test('studio reopens listed projects, checks wiring before AI and keeps board da
   assert.equal((await post({...local,project,ai:true,compile:true})).status,422);
   assert.equal(calls,1);
   assert.equal(reads,3);
+  Object.assign(fixture,JSON.parse(await readFile(new URL('../fixtures/board-contract/f103-oled-pb67-netlist.json',import.meta.url))));
+  const revised = await (await post({...local,project,ai:true})).json();
+  assert.deepEqual(revised.oledPins,{scl:'PB6',sda:'PB7'});
+  assert.notEqual(revised.files['pin2code_board.h'],first.files['pin2code_board.h']);
+  assert.equal(reads,4);
 });
 
 test('studio serves only known assets and rejects external origins and build overrides', async t => {

@@ -41,9 +41,12 @@ export function parseF103App(request) {
 
 // Only the verified teaching schematic may reuse the observed deployment settings.
 async function schematicSettings(board) {
+  const scl = board.components.find(c=>c.designator==='U1')?.pins.find(p=>p.net==='OLED_SCL');
+  const alternate = scl?.pinName === 'PB6';
+  const signals = alternate ? ['42:PB6:OLED_SCL','43:PB7:OLED_SDA'] : ['45:PB8:OLED_SCL','46:PB9:OLED_SDA'];
   const expected = {
     U1: ['STM32F103C8T6', ['2:PC13-TAMPER-RTC:LED_PC13','10:PA0-WKUP:KEY_N','23:VSS_1:GND',
-      '24:VDD_1:3V3','45:PB8:OLED_SCL','46:PB9:OLED_SDA']],
+      '24:VDD_1:3V3',...signals]],
     J1: ['1X4P', ['1:1:GND','2:2:3V3','3:3:OLED_SCL','4:4:OLED_SDA']],
     SW1: ['Key_TH_6x6x4.5', ['1:1:KEY_N','3:3:GND']],
   };
@@ -63,9 +66,13 @@ async function schematicSettings(board) {
   }
   requireFact(board.nets.reduce((sum,n)=>sum+n.pins.length,0)===12,'Unexpected extra connection');
   const {deployment} = JSON.parse(await readFile(new URL('../../profiles/boards/f103-oled-observed.json',import.meta.url),'utf8'));
+  if (alternate) {
+    deployment.evidence = ['PB6/PB7 from schematic only. Original hardware tested on PB8/PB9.'];
+    deployment.limitations.push('PB6/PB7 requires rewiring and separate hardware verification.');
+  }
   deployment.button.evidence = 'U1.10 PA0-WKUP to SW1.1, SW1.3 to GND, active low. Button tested on board.';
   deployment.evidence.push('U1/J1/SW1 schematic pin and net checks passed. Timing and protocol from observed profile.');
-  return deployment;
+  return { ...deployment, oledPins: alternate ? {scl:'PB6',sda:'PB7'} : {scl:'PB8',sda:'PB9'} };
 }
 
 export async function validateF103Board(contract, needsButton = false) {
@@ -86,7 +93,7 @@ export async function validateF103Board(contract, needsButton = false) {
     Array.isArray(d.evidence) && d.evidence.length > 0,
   'Explicit verified F103/OLED deployment settings and evidence are required');
   if (!schematic) validateModuleWiring(contract);
-  return d;
+  return schematic ? d : { ...d, oledPins:{scl:'PB8',sda:'PB9'} };
 }
 
 export async function generateF103Oled(contract, request) {
@@ -128,6 +135,8 @@ function validateModuleWiring(contract) {
 }
 
 async function renderFirmware(contract, app, needsButton, d) {
+  const alternate = d.oledPins.scl === 'PB6';
+  const sclBit = alternate ? 6 : 8;
   const base = new URL('../../firmware/f103-oled-smoke/', import.meta.url);
   const files = {};
   for (const name of ['main.c', 'startup.s', 'memory.sct', 'build.ps1']) {
@@ -137,12 +146,22 @@ async function renderFirmware(contract, app, needsButton, d) {
   const sourceHash = createHash('sha256').update(files['main.c']).digest('hex');
   requireFact(sourceHash === TEMPLATE_SHA256, 'OLED baseline changed; review the template before generating');
   files['main.c'] = files['main.c']
-    .replace('No HAL, no Agent-generated board contract.', 'Generated from a validated module-level Board Contract; no HAL.')
+    .replace('No HAL, no Agent-generated board contract.', 'Generated from a validated Board Contract; no HAL.')
     .replace('#define SCL (1u << 8)', '#include "pin2code_board.h"\n#define SCL PIN2CODE_SCL')
     .replace('#define SDA (1u << 9)', '#define SDA PIN2CODE_SDA')
     .replace('(oled_diag.address!=0x3C && oled_diag.address!=0x3D)', '(oled_diag.address!=PIN2CODE_OLED_ADDRESS)');
+  if (alternate) {
+    // PB6/7 occupy the top two nibbles of GPIOB_CRL. Preserve PB0..5.
+    files['main.c'] = files['main.c']
+      .replace('PB8=SCL, PB9=SDA','PB6=SCL, PB7=SDA')
+      .replace('PB8/PB9 use CRH fields 0/1','PB6/PB7 use CRL fields 6/7')
+      .replace('R(0x40010C04u)=(R(0x40010C04u)&0xFFFFFF00u)|0x66u;',
+        'R(0x40010C00u)=(R(0x40010C00u)&0x00FFFFFFu)|0x66000000u;');
+    requireFact(files['main.c'].includes('0x66000000u') && !files['main.c'].includes('0x40010C04u'),
+      'Unexpected GPIOB initialization');
+  }
   files['pin2code_board.h'] = '#ifndef PIN2CODE_BOARD_H\n#define PIN2CODE_BOARD_H\n' +
-    '#define PIN2CODE_SCL (1u << 8)\n#define PIN2CODE_SDA (1u << 9)\n' +
+    `#define PIN2CODE_SCL (1u << ${sclBit})\n#define PIN2CODE_SDA (1u << ${sclBit+1})\n` +
     `#define PIN2CODE_OLED_ADDRESS ${d.address7}u\n#endif\n`;
   if (app) {
     const vector = '                WHILE vector_index < 74\n                DCD Default_Handler';

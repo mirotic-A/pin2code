@@ -24,6 +24,7 @@ PIN2CODE 的目标是让嘉立创 EDA 工程成为固件开发的事实来源：
 | 生成 G030 固件模板 | 案例 1 从 v1 网表生成 HAL 引脚、地址和初始化代码 | 已通过主机检查，未完成整机验证 |
 | 拦截错误接线声明 | 案例 2 发现 v2 的 D1、SW1 有效电平冲突并阻断生成 | 仅对有充分证据的连接判定 |
 | 定位改版影响 | 案例 3 对比两版网表，定位受影响的源文件和行号 | 可以分析，尚不能自动修复并复验 |
+| F103 OLED 改版适配 | 切换 PB8/PB9 与 PB6/PB7 两版原理图，重新生成并编译 | 两组均通过 ARMCC，只有原版经过实板验证 |
 | 模型规划与目标编译 | 下文“用自然语言生成并编译”得到三页应用和 1000 ms 翻转间隔 | DeepSeek 已实测，F103 使用手工接线契约 |
 | F103 原理图到固件 | 从 .eprj3 导出网表并生成、编译三页应用 | 工作台已分别验证本地规则和 DeepSeek 规划，均使用 ARMCC 5 |
 | 实板交互 | F103 单击翻页，双击暂停、计数或切换诊断，计数页长按归零 | 已目视验证。通信故障恢复仅在主机模拟 |
@@ -46,7 +47,7 @@ node --test tests/eco.test.js
 
 在项目根目录使用 Node.js 22 或以上版本运行 `npm run studio`，打开 [本地工作台](http://127.0.0.1:4173/)。也可以直接运行 `node src/studio/server.js`。在启动终端按 Ctrl+C 停止服务。
 
-1. 在“接线来源”选择实测接线契约（默认）或 `PIN2CODE-F103-OLED.eprj3`。选择三页切换、运行计时、按键计数或 LED 闪烁，再调整翻转间隔。右侧是固定的目标接线示意，不反映开发板实时状态。
+1. 在“接线来源”选择实测接线契约（默认）或本地 F103 教学工程。选择三页切换、运行计时、按键计数或 LED 闪烁，再调整翻转间隔。选工程后，生成成功时右侧按固件配置显示接线，无法检测实板连线。
 2. 点击“生成代码”即可浏览和下载源文件，无需 API 密钥和 Keil。每次请求会在 `agent-runs/studio/` 下新建独立工程，修改需求后页面清空旧结果，磁盘文件保留。
 3. 点击“生成并编译”会重新生成工程，调用本机 `D:\Keil_v5\ARM\ARMCC\bin` 中的工具。编译通过后可下载 BIN、HEX 和报告。失败时可检查源代码和编译日志。
 
@@ -106,7 +107,24 @@ node scripts/f103-build-check.js agent-runs/f103-eda "D:/Keil_v5/ARM/ARMCC/bin" 
 | J1 1X4P | 1 至 4 脚依次接 GND、3V3、OLED_SCL、OLED_SDA，属性 Module 为 OLED_MODULE，I2C Address 为 0x3C |
 | SW1 Key_TH_6x6x4.5 | 用符号的 1、3 脚代表实物常开按键两端，接 KEY_N 和 GND，Active Level 为 low |
 
-这是开发板固件接口示意图，省略板内电源、时钟和 LED 电路，不能直接制板。LED_PC13 因只画出 MCU 端会提示 SINGLE_PIN_NET。生成器逐一核对固定型号、位号、连线及上述属性，通过后沿用实测时钟和显示协议。改线需要重新适配，当前不会自动重映射。
+这是开发板固件接口示意图，省略板内电源、时钟和 LED 电路，不能直接制板。LED_PC13 因只画出 MCU 端会提示 SINGLE_PIN_NET。生成器逐一核对固定型号、位号、连线及上述属性，通过后沿用实测时钟和显示协议。
+
+### OLED 改版复现
+
+在原版工程副本中，将 U1 的 OLED_SCL 从 45 脚 PB8 移至 42 脚 PB6，OLED_SDA 从 46 脚 PB9 移至 43 脚 PB7，保留其他连接。保存后刷新工作台，选择副本并点击“生成并编译”。生成器按网表选择整组引脚，混接、反接或使用其他引脚会停止生成。原有工程和用户代码不会被改写。
+
+| 输入 | SCL / SDA | 初始化位置 | 三页应用，LED 每秒翻转 |
+| --- | --- | --- | --- |
+| PIN2CODE-F103-OLED | PB8 / PB9 | GPIOB_CRH 低 8 位 | 2744 字节，已实板验证 |
+| PIN2CODE-F103-OLED-PB67 | PB6 / PB7 | GPIOB_CRL 高 8 位 | 2720 字节，仅编译验证 |
+
+无本地 EDA 工程时可用精简网表复现。运行后核对生成目录中 `pin2code_generation.json` 的 `configuration.oledPins`、`pin2code_board.h` 的引脚掩码及 `main.c` 的 GPIO 初始化。
+
+```powershell
+node scripts/f103-build-check.js agent-runs/f103-eda "D:/Keil_v5/ARM/ARMCC/bin" "LED每隔1秒翻转一次，OLED多功能页面切换" fixtures/board-contract/f103-oled-pb67-netlist.json
+```
+
+2026-12-13 本机 ARMCC 5 从改版工程与精简网表生成的 BIN 均为 SHA-256 `353e15ca7b49c9db2641d333ded3cd58af3312fec4369bb5f825359c74e53b54`。编译和比较无需改线。实板仍接 PB8/PB9 时请使用原版固件。
 
 ### 用自然语言生成并编译
 

@@ -52,7 +52,8 @@ export async function build({ task, ai, compile, project = '' }, options = {}) {
   const directory = await mkdtemp(join(parent, 'project-'));
   for (const [name, contents] of Object.entries(files)) await writeFile(join(directory, name), contents);
   const result = { directory, files, application: report.application, firmware: {},
-    project, source:contract.source, stats:contract.stats, warnings:contract.diagnostics.filter(d=>d.severity==='warning'), plan };
+    project, oledPins:report.configuration.oledPins,
+    source:contract.source, stats:contract.stats, warnings:contract.diagnostics.filter(d=>d.severity==='warning'), plan };
   if (compile) {
     const report = await compileF103(directory, await snapshotSources(directory), options.compilerOptions ?? {});
     result.build = report;

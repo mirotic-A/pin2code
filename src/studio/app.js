@@ -7,10 +7,18 @@ const examples = [task.value, 'LED每隔1秒翻转一次，OLED显示运行时�
 const wires = [['3V3','VCC','#ff9379'],['GND','GND','#c1ccd5'],['PB8','SCL','#59dcb3'],['PB9','SDA','#70c6ff'],['PA0','KEY','#f3bc66']];
 $('#wires').innerHTML = wires.map(([from,to,color],i) => {
   const y = 58 + i*32;
-  return '<g fill="'+color+'" transform="translate(0 '+y+')"><text x="164" y="5">'+from+
+  return '<g fill="'+color+'" transform="translate(0 '+y+')"><text id="pin-'+to+'" x="164" y="5">'+from+
     '</text><path stroke="'+color+'" stroke-width="2" d="M198 0H312"/><circle cx="198" r="3"/><circle cx="312" r="3"/><text x="320" y="5">'+to+'</text></g>';
 }).join('')+'<path d="M252 90V215H312" stroke="#c1ccd5" fill="none" stroke-width="2"/><circle cx="252" cy="90" r="3"/><text x="320" y="220">GND</text>';
 let result, error, busy = false, tab = 'result';
+function showPins(pins) {
+  const scl = pins?.scl ?? (project.value ? '?' : 'PB8');
+  const sda = pins?.sda ?? (project.value ? '?' : 'PB9');
+  $('#pin-SCL').textContent = scl;
+  $('#pin-SDA').textContent = sda;
+  $('.diagram svg').setAttribute('aria-label',scl+' 接 SCL，'+sda+' 接 SDA，3.3V 接 VCC，GND 共地，PA0 接对地按键，PC13 板载灯');
+  $('.diagram small').textContent = pins ? '固件接线 · 非实时' : project.value ? '等待读取原理图' : '接线示意 · 非实时';
+}
 const urls = [];
 function add(tag, text, cls = '') {
   const node = document.createElement(tag);
@@ -55,6 +63,9 @@ function render() {
   } else {
     add('strong',labels[application.display]+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
     if (result.project) {
+      add('p', result.oledPins.scl === 'PB6'
+        ? '已适配改版 · SCL 从 PB8 改为 PB6，SDA 从 PB9 改为 PB7。此接线未实板验证，烧录前请核对。'
+        : '原版接线 · SCL 接 PB8，SDA 接 PB9');
       const {source, stats} = result;
       add('p',result.project+' / '+source.schematicName+' / '+source.pageName+' · 接线核对通过 · '+
         stats.componentCount+' 个元件 · '+stats.netCount+' 条网络 · '+stats.connectedPinCount+' 个已连接引脚','good');
@@ -72,6 +83,7 @@ function render() {
   }
 }
 function reset() {
+  showPins();
   $('#projectInfo').textContent = project.value ? '每次生成都重新读取已保存的工程。接线检查通过后才解析需求。' : projectHint;
   $('#prepare').disabled = true;
   $('#device').textContent = '编译通过后可备份。写入需要单独确认。';
@@ -99,6 +111,7 @@ async function submit(compile) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '请求未完成');
     result = data;
+    showPins(data.oledPins);
     $('#prepare').disabled = !data.buildId;
     $('#screen').textContent = ({frames:'OLED OK','button-count':'KEY'})[data.application.display] || 'SEC';
     state.textContent = !compile ? '已生成 · 未编译' : data.build.ok ? '编译通过 · 未烧录' : '编译失败';
@@ -139,7 +152,8 @@ async function hardware(route) {
     info.textContent += ' · 备份 '+d.dir;
     if (d.same) { info.textContent += ' · 固件已一致，跳过写入'; return; }
     const bin = result.build.artifacts['firmware.bin'];
-    if (!d.token || !confirm(info.textContent+'\n将覆盖当前程序并复位。请确认接线与目标板匹配。\n'+bin.bytes+' 字节 · SHA256 '+bin.sha256+'\n两分钟内确认写入？')) {
+    const pins = 'OLED · SCL 接 '+result.oledPins.scl+'，SDA 接 '+result.oledPins.sda;
+    if (!d.token || !confirm(info.textContent+'\n'+pins+'\n将覆盖当前程序并复位。请确认接线与目标板匹配。\n'+bin.bytes+' 字节 · SHA256 '+bin.sha256+'\n两分钟内确认写入？')) {
       info.textContent += ' · 已取消';
       return;
     }
