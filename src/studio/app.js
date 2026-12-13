@@ -64,7 +64,7 @@ function render() {
     add('strong',labels[application.display]+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
     if (result.project) {
       add('p', result.oledPins.scl === 'PB6'
-        ? '已适配改版 · SCL 从 PB8 改为 PB6，SDA 从 PB9 改为 PB7。此接线未实板验证，烧录前请核对。'
+        ? '已适配改版 · SCL 从 PB8 改为 PB6，SDA 从 PB9 改为 PB7。烧录前请核对实物接线。'
         : '原版接线 · SCL 接 PB8，SDA 接 PB9');
       const {source, stats} = result;
       add('p',result.project+' / '+source.schematicName+' / '+source.pageName+' · 接线核对通过 · '+

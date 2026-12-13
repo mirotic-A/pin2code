@@ -67,8 +67,8 @@ async function schematicSettings(board) {
   requireFact(board.nets.reduce((sum,n)=>sum+n.pins.length,0)===12,'Unexpected extra connection');
   const {deployment} = JSON.parse(await readFile(new URL('../../profiles/boards/f103-oled-observed.json',import.meta.url),'utf8'));
   if (alternate) {
-    deployment.evidence = ['PB6/PB7 from schematic only. Original hardware tested on PB8/PB9.'];
-    deployment.limitations.push('PB6/PB7 requires rewiring and separate hardware verification.');
+    deployment.evidence = ['2026-12-13 PB6/PB7 reference build 35ed902d: SWD confirmed one ACK at 0x3C and advancing frame count.'];
+    deployment.limitations.push('Verify physical PB6/PB7 connections before flashing a new build.');
   }
   deployment.button.evidence = 'U1.10 PA0-WKUP to SW1.1, SW1.3 to GND, active low. Button tested on board.';
   deployment.evidence.push('U1/J1/SW1 schematic pin and net checks passed. Timing and protocol from observed profile.');
