@@ -11,7 +11,8 @@
 <b class="brand"><svg viewBox="0 0 36 36" width="34" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#0b7566"/><path d="M8 25V10H20L26 16L20 22H14V16H19" fill="none" stroke="white" stroke-width="3"/></svg>PIN2CODE</b>
 <span class="local">本地工作台</span></div></header>
 <main class="wrap">
-<div class="row intro"><h1>固件工作台</h1><span class="mono">STM32F103C8T6 &nbsp; / &nbsp; ARMCC 5</span></div>
+<div class="row intro"><h1>固件工作台</h1><nav class="row"><button id="builderTab" aria-pressed="true">固件生成</button><button id="compareTab" aria-pressed="false">改版对比</button></nav></div>
+<div id="builder">
 <div class="grid">
 <section class="editor">
 <div class="row"><label for="project">接线来源</label><select id="project"><option value="">实测接线契约 · PB8/PB9</option></select></div>
@@ -54,5 +55,18 @@
 <div class="row tabs"><div><button class="selected" data-tab="result">构建结果</button><button data-tab="source">源代码</button><button data-tab="log">编译日志</button></div><small id="state" role="status">等待生成</small></div>
 <div id="content"></div>
 </section>
+</div>
+<div id="comparison" hidden>
+<section class="compareControls">
+<div class="row"><h2>原理图改版对比</h2><small>STM32F103C8T6 · 软件 I²C</small></div>
+<p>固定使用三页应用，LED 每秒翻转一次。两侧独立生成，不调用模型或烧录。</p>
+<div class="choices">
+<label>改版前<select id="before"><option value="">示例网表 · PB8 / PB9</option></select></label>
+<label>改版后<select id="after"><option value="">示例网表 · PB6 / PB7</option></select></label>
+<button id="preview">对比源码</button><button id="verify">对比并编译</button>
+</div>
+</section>
+<div id="comparisonResult" aria-live="polite"></div>
+</div>
 <footer>工程保存在 agent-runs/studio/ &nbsp; · &nbsp; 工作台不会自动烧录</footer>
 </main></body></html>

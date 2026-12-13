@@ -13,7 +13,7 @@ import { compileF103, snapshotSources } from '../agent/compiler.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const contractPath = join(root, 'profiles/boards/f103-oled-observed.json');
-const assets = new Map([['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']], ['/style.css',['style.css','text/css']]]);
+const assets = new Map([['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']], ['/compare.js',['compare.js','text/javascript']], ['/style.css',['style.css','text/css']]]);
 
 async function projects(options) {
   const base = options.projectRoot ?? process.env.PIN2CODE_EDA_ROOT ??
@@ -31,9 +31,11 @@ async function projects(options) {
   return found;
 }
 
-export async function build({ task, ai, compile, project = '' }, options = {}) {
+export async function build({ task, ai, compile, project = '' }, options = {}, fixture = null) {
   let contract;
-  if (project) {
+  if (fixture) {
+    contract = buildBoardContract(await readFile(join(root,'fixtures/board-contract',fixture),'utf8'));
+  } else if (project) {
     const projectPath = (await projects(options)).get(project);
     if (!projectPath) throw Error('工程不可用，请刷新页面并重新选择');
     const capture = await (options.capture ?? captureNetlistFromProject)(projectPath);
@@ -66,6 +68,38 @@ export async function build({ task, ai, compile, project = '' }, options = {}) {
   return result;
 }
 
+const verified = new Map([
+  ['60a3cc3c41b1010b4df789498edda71717b869c6e1e82a47b47f54696e3d225e','PB8/PB9'],
+  ['35ed902d6cd96524d59df47c8531adefd8e2d11625a432778fcaf701eb0374ec','PB6/PB7'],
+]);
+
+async function compare({before,after,compile},options) {
+  const task = 'LED每隔1秒翻转一次，OLED多功能页面切换';
+  async function side(project,fixture,label) {
+    try {
+      const r = await build({task,ai:false,compile,project},options,project ? null : fixture);
+      const board = JSON.parse(r.files['board-contract.json']);
+      const mcu = board.components.find(c=>c.designator==='U1');
+      const pins = Object.fromEntries(mcu.pins.filter(p=>p.net).map(p=>[p.net,{number:p.pinNumber,name:p.pinName}]));
+      const bin = r.build?.ok ? r.build.artifacts['firmware.bin'] : null;
+      return {files:r.files, summary:{source:project ? project+'.eprj3' : fixture, pins,
+        directory:r.directory, warnings:r.warnings, bin, error:r.build && !r.build.ok ? r.build.error || r.build.code : null,
+        reference:verified.get(bin?.sha256) ?? null}};
+    } catch (e) { throw Error(label+' · '+e.message); }
+  }
+  const left = await side(before,'f103-oled-netlist.json','改版前');
+  const right = await side(after,'f103-oled-pb67-netlist.json','改版后');
+  const changes = [];
+  // Both sides use the same fixed application and template, so source lines align.
+  for (const file of ['pin2code_board.h','main.c','startup.s','memory.sct']) {
+    const a = left.files[file].split('\n'), b = right.files[file].split('\n');
+    for (let i=0;i<Math.max(a.length,b.length);i++) {
+      if (a[i]!==b[i]) changes.push({file,line:i+1,before:a[i]??'',after:b[i]??''});
+    }
+  }
+  return {task,compile,before:left.summary,after:right.summary,changes};
+}
+
 export function studio(options = {}) {
   const board = device(join(root,'agent-runs/studio'),options.runDevice);
   let busy = false;
@@ -85,7 +119,7 @@ export function studio(options = {}) {
         res.setHeader('Content-Type', mime + '; charset=utf-8');
         return res.end(await readFile(new URL(file, import.meta.url)));
       }
-      if (req.method !== 'POST' || !['/projects','/build','/detect','/prepare','/flash'].includes(req.url)) return reply(404, {});
+      if (req.method !== 'POST' || !['/projects','/compare','/build','/detect','/prepare','/flash'].includes(req.url)) return reply(404, {});
       if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json') return reply(403, {});
       let body = '';
       req.setEncoding('utf8');
@@ -97,6 +131,14 @@ export function studio(options = {}) {
       try { data = JSON.parse(body); } catch { return reply(400, {}); }
       if (req.url === '/projects') return reply(200,[...(await projects(options)).keys()]);
       if (busy) return reply(409, { error: '已有任务正在执行，请稍后重试' });
+      if (req.url === '/compare') {
+        if (typeof data?.before !== 'string' || typeof data.after !== 'string' ||
+          typeof data.compile !== 'boolean' || Object.keys(data).length !== 3)
+          return reply(400,{error:'请选择两份原理图'});
+        busy = true;
+        try { return reply(200,await compare(data,options)); }
+        finally { busy = false; }
+      }
       if (req.url !== '/build') {
         busy = true;
         try { return reply(200,await board.handle(req.url,data)); }

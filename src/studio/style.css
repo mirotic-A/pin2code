@@ -44,4 +44,32 @@ a{font-size:13px;text-decoration:none;display:inline-block;margin:10px 8px 0 0}
 #content p{margin:9px 0}
 .good{color:#007562}.error{color:#b13524}
 footer{text-align:center;margin:20px 0}
+nav{background:#e2ebeb;border-radius:10px;padding:4px}
+nav button{background:none;border:none;font-size:14px;padding:7px 16px}
+nav button[aria-pressed=true]{background:#fff;color:#076d5e;font-weight:600;box-shadow:0 1px 4px #1232}
+#comparison section{padding:22px 24px;overflow-wrap:anywhere}
+#comparisonResult{display:grid;gap:16px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+#comparison p{margin-top:6px}
+.choices,.signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;align-items:end;gap:12px;margin-top:18px}
+.choices label{font-size:13px;color:#536973;min-width:0}
+.choices select{display:block;width:100%;margin-top:5px;height:42px;color:#162931}
+#verify{background:#087566;color:white;border-color:#087566}
+.overview{background:#112631;color:#f4ffff}
+.signals{grid-template-columns:repeat(4,1fr)}
+.signals>div{padding:12px 16px;background:#ffffff08;border:1px solid #ffffff20;border-radius:10px}
+.signals small{color:#acc4ce}
+.signals strong{display:block;font:600 21px/1.7 Consolas,monospace}
+.signals .moved{color:#70f0ca;border-color:#368778;background:#18423f}
+.buildCard h2{font:600 16px/1.6 Consolas,monospace;margin:3px 0 10px}
+.buildCard code{display:block;font-size:12px;margin-top:10px;color:#536973}
+.buildCard details{margin-top:10px;font-size:13px;cursor:pointer}
+.diff h3{font:600 15px Consolas,monospace;margin:18px 0 8px}
+.diff>div{display:flex;gap:15px;font:14px/1.7 Consolas,monospace;padding:3px 12px}
+.diff span{white-space:pre;text-align:right;min-width:6ch;user-select:none}
+.diff .before{background:#fff1ed;color:#9a402d}
+.diff .after{background:#e6f8f0;color:#065e47}
+.output>.row:first-child{padding:16px 24px 8px;flex-wrap:wrap}
+.output>.row:first-child>div{display:flex;gap:8px}
+#device{padding:0 24px;overflow-wrap:anywhere}
+@media(max-width:850px){.choices,.signals{grid-template-columns:repeat(2,minmax(0,1fr))}.choices label{grid-column:1/-1}.signals>div{padding:9px}.signals strong{font-size:16px}#comparison section{padding:15px}.compareControls>.row{flex-wrap:wrap}.intro h1{font-size:21px}nav button{padding:7px 9px}}
 @media(max-width:850px){.grid{grid-template-columns:1fr}.editor,.diagram,#content{padding:18px}.intro,.tabs{flex-wrap:wrap}.tabs{padding:0 13px;gap:2px}.tabs button{font-size:14px;margin-right:1px}.tabs small{padding:5px 0}.intro{margin:16px 0}.brand{font-size:18px}h1{font-size:24px}}

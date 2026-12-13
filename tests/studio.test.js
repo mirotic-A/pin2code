@@ -23,6 +23,33 @@ async function start(t, provider, capture) {
 }
 const local = { task:'LED每隔1秒翻转一次，OLED多功能页面切换', ai:false, compile:false };
 
+test('comparison uses both netlists, reports actual differences and never registers flash images',async t=>{
+  const {post,url}=await start(t,{complete:()=>assert.fail('comparison called AI')});
+  const compare=(overrides={})=>post({before:'',after:'',compile:false,...overrides},url,'/compare');
+  const result=await (await compare()).json();
+  assert.equal(result.before.pins.OLED_SCL.name,'PB8');
+  assert.equal(result.after.pins.OLED_SDA.number,'43');
+  assert.equal(result.after.reference,null);
+  assert.ok(result.changes.some(c=>c.before.includes('40010C04') && c.after.includes('40010C00')));
+  assert.ok(result.changes.some(c=>c.file==='pin2code_board.h' && c.after.includes('PIN2CODE_SCL_BIT 6u')));
+  assert.equal((await compare({after:'../outside'})).status,422);
+  assert.equal((await compare({ai:true})).status,400);
+  const failed=await (await compare({compile:true})).json();
+  assert.ok(failed.before.error && failed.after.error);
+  assert.equal(failed.after.bin,null);
+  assert.equal(failed.after.buildId,undefined);
+});
+
+test('comparison reads selected project and detects unchanged wiring',async t=>{
+  const content=await readFile(new URL('../fixtures/board-contract/f103-oled-netlist.json',import.meta.url),'utf8');
+  const {post,url,output}=await start(t,null,async ()=>({page:{name:'P1'},netlist:{content}}));
+  await mkdir(join(output,'Copy'));
+  await writeFile(join(output,'Copy','Copy.eprj3'),'');
+  const data=await (await post({before:'',after:'Copy',compile:false},url,'/compare')).json();
+  assert.deepEqual(data.changes,[]);
+  assert.deepEqual(data.before.pins,data.after.pins);
+});
+
 test('studio reopens listed projects, checks wiring before AI and keeps board data local', async t => {
   const fixture = JSON.parse(await readFile(new URL('../fixtures/board-contract/f103-oled-netlist.json',import.meta.url)));
   let calls = 0, reads = 0;

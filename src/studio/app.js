@@ -1,3 +1,4 @@
+import { setupComparison } from './compare.js';
 const $ = selector => document.querySelector(selector);
 const project = $('#project');
 let projectHint = '正在查找本地原理图…';
@@ -173,10 +174,12 @@ async function hardware(route) {
 $('#detect').onclick = () => hardware('/detect');
 $('#prepare').onclick = () => hardware('/prepare');
 reset();
+const listProjects = setupComparison(()=>busy);
 try {
   const response = await fetch('/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   if (!response.ok) throw Error();
   const names = await response.json();
+  listProjects(names);
   for (const name of names) project.add(new Option(name+'.eprj3',name));
   projectHint = names.length ? '可选择本地 EDA 工程，当前使用实测接线。' : '未找到工程，请检查 PIN2CODE_EDA_ROOT 后重启服务。';
 } catch {
