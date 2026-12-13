@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { studio } from '../src/studio/server.js';
 
-async function start(t, provider) {
+async function start(t, provider, capture) {
   const output = await mkdtemp(join(tmpdir(), 'pin2code-studio-'));
-  const server = studio({ output, provider, compilerOptions: { compilerBin: join(output, 'missing') } });
+  const server = studio({ output, provider, capture, projectRoot:output, compilerOptions: { compilerBin: join(output, 'missing') } });
   t.after(async () => {
     server.close();
     await rm(output, { recursive: true, force: true });
@@ -16,12 +16,42 @@ async function start(t, provider) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = 'http://127.0.0.1:' + server.address().port;
-  const post = (data, origin = url) => fetch(url + '/build', {
+  const post = (data, origin = url, route = '/build') => fetch(url + route, {
     method: 'POST', headers: { origin, 'content-type':'application/json' }, body:JSON.stringify(data)
   });
-  return { url, post };
+  return { url, post, output };
 }
 const local = { task:'LED每隔1秒翻转一次，OLED多功能页面切换', ai:false, compile:false };
+
+test('studio reopens listed projects, checks wiring before AI and keeps board data local', async t => {
+  const fixture = JSON.parse(await readFile(new URL('../fixtures/board-contract/f103-oled-netlist.json',import.meta.url)));
+  let calls = 0, reads = 0;
+  const {url,post,output} = await start(t,{async complete(messages) {
+    calls++;
+    assert.doesNotMatch(JSON.stringify(messages),/PrivateBoard|f103-oled-example/);
+    return {model:'test-model',message:{content:'{"display":"multi-page","ledToggleMs":1000}'}};
+  }},async file=>{
+    reads++;
+    assert.equal(file,marker);
+    return {netlist:{content:JSON.stringify(fixture)},page:{schematicName:'Main',name:'P1'}};
+  });
+  const project = 'PrivateBoard', marker = join(output,project,project+'.eprj3');
+  await mkdir(join(output,project));
+  await writeFile(marker,'');
+  assert.equal((await post({},'https://example.com','/projects')).status,403);
+  assert.deepEqual(await (await post({},url,'/projects')).json(),[project]);
+  assert.equal((await post({...local,project:'../PrivateBoard'})).status,422);
+  const first = await (await post({...local,project})).json();
+  assert.equal(first.stats.connectedPinCount,12);
+  assert.equal(first.source.pageName,'P1');
+  const second = await (await post({...local,project,ai:true})).json();
+  assert.equal(second.plan.model,'test-model');
+  assert.equal(first.files['pin2code_board.h'],second.files['pin2code_board.h']);
+  fixture.components.J1.props['I2C Address']='0x3D';
+  assert.equal((await post({...local,project,ai:true,compile:true})).status,422);
+  assert.equal(calls,1);
+  assert.equal(reads,3);
+});
 
 test('studio serves only known assets and rejects external origins and build overrides', async t => {
   const { url, post } = await start(t);

@@ -32,6 +32,8 @@ textarea{width:100%;min-height:108px;resize:vertical;padding:15px;font-size:16px
 .diagram small,.legend{color:#a9c3cd;font-size:13px}
 .legend{border-top:1px solid #ffffff20;padding-top:13px}
 .output{margin-top:20px}
+#project{max-width:72%;text-overflow:ellipsis}
+#projectInfo{color:#526877;line-height:1.5}
 .tabs{border-bottom:1px solid #e0e7e8;padding:0 24px}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:16px 4px;margin-right:12px;background:none}
 .tabs .selected{border-color:#09836f;font-weight:bold}

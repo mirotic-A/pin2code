@@ -68,13 +68,11 @@ async function schematicSettings(board) {
   return deployment;
 }
 
-export async function generateF103Oled(contract, request) {
-  const app = request === undefined ? null : parseF103App(request);
+export async function validateF103Board(contract, needsButton = false) {
   assertBoardCanGenerate(contract);
   requireFact(contract?.schemaVersion === '0.1', 'Expected Board Contract 0.1');
   const schematic = contract.source?.format === 'jlc-eda-netlist';
   const d = schematic ? await schematicSettings(contract) : contract.deployment;
-  const needsButton = ['button-count', 'multi-page'].includes(app?.display);
   if (needsButton) {
     const b = d?.button;
     requireFact(b?.pin === 'PA0' && b.otherTerminal === 'GND' && b.mode === 'input-pull-up' &&
@@ -88,6 +86,13 @@ export async function generateF103Oled(contract, request) {
     Array.isArray(d.evidence) && d.evidence.length > 0,
   'Explicit verified F103/OLED deployment settings and evidence are required');
   if (!schematic) validateModuleWiring(contract);
+  return d;
+}
+
+export async function generateF103Oled(contract, request) {
+  const app = request === undefined ? null : parseF103App(request);
+  const needsButton = ['button-count', 'multi-page'].includes(app?.display);
+  const d = await validateF103Board(contract, needsButton);
   return renderFirmware(contract, app, needsButton, d);
 }
 

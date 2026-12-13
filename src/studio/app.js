@@ -1,4 +1,6 @@
 const $ = selector => document.querySelector(selector);
+const project = $('#project');
+let projectHint = '正在查找本地原理图…';
 const task = $('#task'), mode = $('#mode'), content = $('#content'), state = $('#state');
 const labels = { 'multi-page':'三页切换', 'uptime-seconds':'运行计时', 'button-count':'按键计数', frames:'LED 闪烁' };
 const examples = [task.value, 'LED每隔1秒翻转一次，OLED显示运行时间', 'LED每隔1秒翻转一次，按键计数', 'LED每250毫秒翻转一次'];
@@ -27,7 +29,7 @@ function render() {
   urls.splice(0).forEach(url => URL.revokeObjectURL(url));
   content.replaceChildren();
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('selected', b.dataset.tab === tab));
-  if (busy) return add('div', '正在处理本次需求，请稍候…', 'empty');
+  if (busy) return add('div', project.value ? '正在读取原理图并处理需求，请稍候…' : '正在处理本次需求，请稍候…', 'empty');
   if (error) return add('div', error, 'error');
   if (!result) return add('div', '输入需求并生成代码后，可在这里查看工程文件和编译结果。', 'empty');
   const { files, directory, application, build, firmware } = result;
@@ -52,6 +54,14 @@ function render() {
     download('compile-report.json', JSON.stringify(build,null,2));
   } else {
     add('strong',labels[application.display]+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
+    if (result.project) {
+      const {source, stats} = result;
+      add('p',result.project+' / '+source.schematicName+' / '+source.pageName+' · 接线核对通过 · '+
+        stats.componentCount+' 个元件 · '+stats.netCount+' 条网络 · '+stats.connectedPinCount+' 个已连接引脚','good');
+      for (const w of result.warnings) add('p',w.code==='SINGLE_PIN_NET' && w.net==='LED_PC13'
+        ? '提示 · PC13 只画出 MCU 端，板载 LED 电路已省略。' : w.message);
+    } else add('p','接线来源 · 实测接线契约');
+    if (result.plan) add('p',(result.plan.model || 'DeepSeek')+' · '+result.plan.summary);
     add('p',directory,'mono');
     if (build?.ok) {
       const bin = build.artifacts['firmware.bin'];
@@ -62,6 +72,7 @@ function render() {
   }
 }
 function reset() {
+  $('#projectInfo').textContent = project.value ? '每次生成都重新读取已保存的工程。接线检查通过后才解析需求。' : projectHint;
   $('#prepare').disabled = true;
   $('#device').textContent = '编译通过后可备份。写入需要单独确认。';
   result = error = null;
@@ -78,13 +89,13 @@ async function submit(compile) {
   reset();
   if (!task.value.trim()) { error='请输入需求'; render(); return; }
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#detect');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#detect');
   controls.forEach(c => c.disabled = true);
   state.textContent = compile ? '正在构建' : '正在生成';
   render();
   try {
     const response = await fetch('/build', { method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile }) });
+      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile, project:project.value }) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '请求未完成');
     result = data;
@@ -104,13 +115,13 @@ async function submit(compile) {
 }
 document.querySelectorAll('#presets button').forEach((b,i) => b.onclick = () => { task.value=examples[i]; reset(); });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
-mode.onchange = task.oninput = reset;
+project.onchange = mode.onchange = task.oninput = reset;
 $('#generate').onclick = () => submit(false);
 $('#compile').onclick = () => submit(true);
 async function hardware(route) {
   if (busy) return;
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#detect,#prepare');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#detect,#prepare');
   controls.forEach(c => c.disabled = true);
   const info = $('#device');
   info.textContent = route === '/detect' ? '正在检测…' : '正在读取两份 Flash 备份，请保持连接…';
@@ -148,3 +159,13 @@ async function hardware(route) {
 $('#detect').onclick = () => hardware('/detect');
 $('#prepare').onclick = () => hardware('/prepare');
 reset();
+try {
+  const response = await fetch('/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  if (!response.ok) throw Error();
+  const names = await response.json();
+  for (const name of names) project.add(new Option(name+'.eprj3',name));
+  projectHint = names.length ? '可选择本地 EDA 工程，当前使用实测接线。' : '未找到工程，请检查 PIN2CODE_EDA_ROOT 后重启服务。';
+} catch {
+  projectHint = '工程列表读取失败，请检查目录权限并刷新页面。';
+}
+$('#projectInfo').textContent = projectHint;
