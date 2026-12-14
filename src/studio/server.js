@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { device } from './device.js';
+import { checkReservation, examples, recommendResolution, reservable } from './gpio.js';
 import { readFile, mkdir, mkdtemp, writeFile, readdir, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { captureNetlistFromProject } from '../eda-client.js';
@@ -31,7 +32,8 @@ async function projects(options) {
   return found;
 }
 
-export async function build({ task, ai, compile, project = '' }, options = {}, fixture = null) {
+export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '' }, options = {}, fixture = null) {
+  if (example) fixture = examples.get(example);
   let contract;
   if (fixture) {
     contract = buildBoardContract(await readFile(join(root,'fixtures/board-contract',fixture),'utf8'));
@@ -43,10 +45,25 @@ export async function build({ task, ai, compile, project = '' }, options = {}, f
       projectPath, schematicName:capture.page.schematicName, pageName:capture.page.name
     });
   } else contract = JSON.parse(await readFile(contractPath, 'utf8'));
-  if (ai) await validateF103Board(contract,true);
-  const plan = ai ? await planF103(options.provider ?? createProvider({
+  const provider = () => options.provider ?? createProvider({
     provider: 'deepseek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com',
-  }), task) : null;
+  });
+  if (ai || reserved || expected) {
+    const deployment = await validateF103Board(contract,true);
+    if (expected && expected !== deployment.oledPins.scl) throw Error('接线已变化，请重新检查预留和方案');
+    const conflict = checkReservation(deployment,reserved);
+    if (conflict) {
+      if (conflict.choices.length > 1) {
+        const alternative = conflict.choices[1];
+        const next = buildBoardContract(await readFile(join(root,'fixtures/board-contract',examples.get(alternative.example)),'utf8'));
+        const target = await validateF103Board(next,true);
+        if (target.oledPins.scl !== alternative.expected || checkReservation(target,reserved)) conflict.choices.pop();
+        if (ai) await recommendResolution(conflict,provider);
+      }
+      return {conflict};
+    }
+  }
+  const plan = ai ? await planF103(provider(), task) : null;
   const app = plan?.app ?? task;
   const { files, report } = await generateF103Oled(contract, app);
   const parent = options.output ?? join(root, 'agent-runs/studio');
@@ -54,7 +71,7 @@ export async function build({ task, ai, compile, project = '' }, options = {}, f
   const directory = await mkdtemp(join(parent, 'project-'));
   for (const [name, contents] of Object.entries(files)) await writeFile(join(directory, name), contents);
   const result = { directory, files, application: report.application, firmware: {},
-    project, oledPins:report.configuration.oledPins,
+    project, example, reserved, oledPins:report.configuration.oledPins,
     source:contract.source, stats:contract.stats, warnings:contract.diagnostics.filter(d=>d.severity==='warning'), plan };
   if (compile) {
     const report = await compileF103(directory, await snapshotSources(directory), options.compilerOptions ?? {});
@@ -148,11 +165,15 @@ export function studio(options = {}) {
       if (typeof data?.task !== 'string' || !data.task.trim() || data.task.length > 160 ||
         typeof data.ai !== 'boolean' || typeof data.compile !== 'boolean' ||
         (Object.hasOwn(data,'project') && typeof data.project !== 'string') ||
-        Object.keys(data).some(k=>!['task','ai','compile','project'].includes(k)))
+        Object.keys(data).some(k=>!['task','ai','compile','project','reserved','example','expected'].includes(k)))
         return reply(400, { error: '请填写 1 至 160 个字符的需求' });
+      if ((data.reserved !== undefined && !['',...reservable].includes(data.reserved)) ||
+          [data.example,data.expected].some(pin=>pin !== undefined && pin !== '' && !examples.has(pin)) ||
+          (data.example && data.project)) return reply(400,{error:'GPIO 或接线来源无效'});
       busy = true;
       try {
         const result = await build(data, options);
+        if (result.conflict) return reply(409,result);
         board.register(result);
         reply(200,result);
       }

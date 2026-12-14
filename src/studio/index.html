@@ -17,6 +17,8 @@
 <section class="editor">
 <div class="row"><label for="project">接线来源</label><select id="project"><option value="">实测接线契约 · PB8/PB9</option></select></div>
 <small id="projectInfo" role="status">正在查找本地原理图…</small>
+<div class="row"><label for="reserved">为其他外设预留 GPIO</label>
+<select id="reserved"><option value="">不预留</option><option>PB6</option><option>PB7</option><option>PB8</option><option>PB9</option><option>PA0</option><option>PC13</option></select></div>
 <div class="row"><h2><label for="task">应用需求</label></h2>
 <select id="mode" aria-label="需求解析方式"><option value="local">本地规则</option><option value="ai">DeepSeek AI</option></select></div>
 <textarea id="task" maxlength="160" spellcheck="false">LED每隔1秒翻转一次，OLED多功能页面切换</textarea>

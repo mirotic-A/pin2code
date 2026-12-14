@@ -1,6 +1,13 @@
 import { setupComparison } from './compare.js';
 const $ = selector => document.querySelector(selector);
 const project = $('#project');
+const reserved = $('#reserved');
+for (const [pin,label] of [['PB6','PB6/PB7'],['PB8','PB8/PB9']]) {
+  const item = new Option('示例网表 · '+label,'example:'+pin);
+  item.dataset.example = pin;
+  project.add(item);
+}
+let pending;
 let projectHint = '正在查找本地原理图…';
 const task = $('#task'), mode = $('#mode'), content = $('#content'), state = $('#state');
 const labels = { 'multi-page':'三页切换', 'uptime-seconds':'运行计时', 'button-count':'按键计数', frames:'LED 闪烁' };
@@ -34,12 +41,40 @@ function download(name, data) {
   link.href = URL.createObjectURL(new Blob([data], {type:'application/octet-stream'}));
   urls.push(link.href);
 }
+function renderConflict({conflict, compile}) {
+  add('strong',conflict.reserved+' 冲突 · '+conflict.signal,'error');
+  add('p','当前接线已占用预留引脚，生成已暂停。请选择处理方式，或直接修改上方设置。');
+  if (conflict.notice) add('p',conflict.notice);
+  const confirm = document.createElement('button');
+  confirm.textContent = compile ? '确认方案并编译' : '确认方案并生成';
+  confirm.disabled = true;
+  for (const choice of conflict.choices) {
+    const row = add('label','','resolution');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'gpioChoice';
+    const note = document.createElement('small');
+    note.textContent = choice.impact;
+    row.append(input,choice.title+(choice.id===conflict.recommended ? ' · AI 建议' : ''),note);
+    input.onchange = () => {
+      confirm.disabled = false;
+      confirm.onclick = () => {
+        if (busy || pending?.conflict !== conflict) return;
+        if (choice.example) project.value = 'example:'+choice.example;
+        reserved.value = choice.reserved;
+        submit(compile,choice.expected);
+      };
+    };
+  }
+  content.append(confirm);
+}
 function render() {
   urls.splice(0).forEach(url => URL.revokeObjectURL(url));
   content.replaceChildren();
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('selected', b.dataset.tab === tab));
   if (busy) return add('div', project.value ? '正在读取原理图并处理需求，请稍候…' : '正在处理本次需求，请稍候…', 'empty');
   if (error) return add('div', error, 'error');
+  if (pending) return renderConflict(pending);
   if (!result) return add('div', '输入需求并生成代码后，可在这里查看工程文件和编译结果。', 'empty');
   const { files, directory, application, build, firmware } = result;
   if (tab === 'source') {
@@ -72,7 +107,8 @@ function render() {
         stats.componentCount+' 个元件 · '+stats.netCount+' 条网络 · '+stats.connectedPinCount+' 个已连接引脚','good');
       for (const w of result.warnings) add('p',w.code==='SINGLE_PIN_NET' && w.net==='LED_PC13'
         ? '提示 · PC13 只画出 MCU 端，板载 LED 电路已省略。' : w.message);
-    } else add('p','接线来源 · 实测接线契约');
+    } else add('p',result.example ? '接线来源 · 内置示例网表，未修改 EDA 工程。烧录前请核对实物。' : '接线来源 · 实测接线契约');
+    if (result.reserved) add('p',result.reserved+' 已预留 · 与当前教学板接线无冲突','good');
     if (result.plan) add('p',(result.plan.model || 'DeepSeek')+' · '+result.plan.summary);
     add('p',directory,'mono');
     if (build?.ok) {
@@ -88,28 +124,38 @@ function reset() {
   $('#projectInfo').textContent = project.value ? '每次生成都重新读取已保存的工程。接线检查通过后才解析需求。' : projectHint;
   $('#prepare').disabled = true;
   $('#device').textContent = '编译通过后可备份。写入需要单独确认。';
-  result = error = null;
+  result = error = pending = null;
+  if (project.selectedOptions[0]?.dataset.example) $('#projectInfo').textContent='使用内置网表，不读取本地 EDA 工程。';
   tab = 'result';
   state.textContent = '等待生成';
   state.className = '';
-  $('#hint').textContent = mode.value === 'ai' ? '将需求原文发送至 DeepSeek 官方接口，可能产生费用。请勿输入敏感信息。' : '本地解析，不联网。选择示例后可修改 LED 翻转间隔。';
+  $('#hint').textContent = mode.value === 'ai' ? '多方案冲突时向 DeepSeek 请求建议，检查通过后发送需求原文。分别计费，请勿输入敏感信息。' : '本地解析，不联网。选择示例后可修改 LED 翻转间隔。';
   document.querySelectorAll('#presets button').forEach((b,i) => b.classList.toggle('selected',task.value === examples[i]));
   $('#screen').textContent = /按键计数/.test(task.value) ? 'KEY' : /显示运行|页面|三页/.test(task.value) ? 'SEC' : 'OLED OK';
   render();
 }
-async function submit(compile) {
+async function submit(compile, expected = '') {
   if (busy) return;
   reset();
   if (!task.value.trim()) { error='请输入需求'; render(); return; }
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#detect');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#detect');
   controls.forEach(c => c.disabled = true);
   state.textContent = compile ? '正在构建' : '正在生成';
   render();
   try {
+    const example = project.selectedOptions[0]?.dataset.example || '';
     const response = await fetch('/build', { method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile, project:project.value }) });
+      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile, project:example ? '' : project.value,
+        example, reserved:reserved.value, expected }) });
     const data = await response.json();
+    if (data.conflict) {
+      pending = { conflict:data.conflict, compile };
+      state.textContent = '等待选择 · 尚未生成';
+      showPins(data.conflict.oledPins);
+      content.scrollIntoView({block:'nearest'});
+      return;
+    }
     if (!response.ok) throw new Error(data.error || '请求未完成');
     result = data;
     showPins(data.oledPins);
@@ -129,13 +175,13 @@ async function submit(compile) {
 }
 document.querySelectorAll('#presets button').forEach((b,i) => b.onclick = () => { task.value=examples[i]; reset(); });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
-project.onchange = mode.onchange = task.oninput = reset;
+reserved.onchange = project.onchange = mode.onchange = task.oninput = reset;
 $('#generate').onclick = () => submit(false);
 $('#compile').onclick = () => submit(true);
 async function hardware(route) {
   if (busy) return;
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#detect,#prepare');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#detect,#prepare');
   controls.forEach(c => c.disabled = true);
   const info = $('#device');
   info.textContent = route === '/detect' ? '正在检测…' : '正在读取两份 Flash 备份，请保持连接…';

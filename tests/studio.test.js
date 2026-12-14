@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -22,6 +22,45 @@ async function start(t, provider, capture) {
   return { url, post, output };
 }
 const local = { task:'LED每隔1秒翻转一次，OLED多功能页面切换', ai:false, compile:false };
+
+test('GPIO conflicts stop before writing, both user choices revalidate the target', async t=>{
+  const {post,output}=await start(t);
+  for (const [example,reserved,signal] of [['','PB8','OLED_SCL'],['PB8','PB9','OLED_SDA'],
+    ['PB6','PB6','OLED_SCL'],['PB6','PB7','OLED_SDA'],['','PA0','KEY_N'],['PB6','PC13','LED_PC13']]) {
+    const response=await post({...local,example,reserved,compile:true});
+    assert.equal(response.status,409);
+    const {conflict}=await response.json();
+    assert.equal(conflict.signal,signal);
+    assert.equal(conflict.choices.length,signal.startsWith('OLED') ? 2 : 1);
+  }
+  assert.deepEqual(await readdir(output),[]);
+  const {conflict}=await (await post({...local,reserved:'PB8'})).json();
+  for (const {example,expected,reserved} of conflict.choices) {
+    const result=await (await post({...local,example,expected,reserved})).json();
+    assert.equal(result.oledPins.scl,expected);
+    assert.ok(result.files['pin2code_board.h'].includes('SCL_BIT '+expected.slice(2)+'u'));
+  }
+  assert.equal((await post({...local,expected:'PB6'})).status,422);
+  assert.equal((await post({...local,example:'../../x'})).status,400);
+  assert.equal((await post({...local,reserved:'PA99'})).status,400);
+  assert.equal((await post({...local,example:'PB6',project:'x'})).status,400);
+});
+
+test('AI can suggest only a verified choice and never resolves the conflict itself',async t=>{
+  let suggestion='switch';
+  const {post,output}=await start(t,{async complete(messages){
+    assert.doesNotMatch(JSON.stringify(messages),/PB8|private-task/);
+    return {message:{content:JSON.stringify({choice:suggestion})}};
+  }});
+  const request={...local,task:'private-task',ai:true,reserved:'PB8'};
+  const first=await (await post(request)).json();
+  assert.equal(first.conflict.recommended,'switch');
+  suggestion='PB10';
+  const other=await (await post(request)).json();
+  assert.equal(other.conflict.recommended,undefined);
+  assert.ok(other.conflict.notice);
+  assert.deepEqual(await readdir(output),[]);
+});
 
 test('comparison uses both netlists, reports actual differences and never registers flash images',async t=>{
   const {post,url}=await start(t,{complete:()=>assert.fail('comparison called AI')});
