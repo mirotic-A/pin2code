@@ -2,6 +2,7 @@ import { setupComparison } from './compare.js';
 const $ = selector => document.querySelector(selector);
 const project = $('#project');
 const reserved = $('#reserved');
+const profile = $('#profile');
 for (const [pin,label] of [['PB6','PB6/PB7'],['PB8','PB8/PB9']]) {
   const item = new Option('示例网表 · '+label,'example:'+pin);
   item.dataset.example = pin;
@@ -105,9 +106,9 @@ function render() {
       const {source, stats} = result;
       add('p',result.project+' / '+source.schematicName+' / '+source.pageName+' · 接线核对通过 · '+
         stats.componentCount+' 个元件 · '+stats.netCount+' 条网络 · '+stats.connectedPinCount+' 个已连接引脚','good');
-      for (const w of result.warnings) add('p',w.code==='SINGLE_PIN_NET' && w.net==='LED_PC13'
-        ? '提示 · PC13 只画出 MCU 端，板载 LED 电路已省略。' : w.message);
     } else add('p',result.example ? '接线来源 · 内置示例网表，未修改 EDA 工程。烧录前请核对实物。' : '接线来源 · 实测接线契约');
+    if (result.board && !result.warnings.length) add('p','开发板配置 · '+result.board+' · 当前契约没有待解释的警告。');
+    for (const w of result.warnings) add('p',w.explanation ?? w.message);
     if (result.reserved) add('p',result.reserved+' 已预留 · 与当前教学板接线无冲突','good');
     if (result.plan) add('p',(result.plan.model || 'DeepSeek')+' · '+result.plan.summary);
     add('p',directory,'mono');
@@ -139,7 +140,7 @@ async function submit(compile, expected = '') {
   reset();
   if (!task.value.trim()) { error='请输入需求'; render(); return; }
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#detect');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#profile,#detect');
   controls.forEach(c => c.disabled = true);
   state.textContent = compile ? '正在构建' : '正在生成';
   render();
@@ -147,7 +148,7 @@ async function submit(compile, expected = '') {
     const example = project.selectedOptions[0]?.dataset.example || '';
     const response = await fetch('/build', { method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile, project:example ? '' : project.value,
-        example, reserved:reserved.value, expected }) });
+        example, reserved:reserved.value, expected, profile:profile.value }) });
     const data = await response.json();
     if (data.conflict) {
       pending = { conflict:data.conflict, compile };
@@ -176,12 +177,16 @@ async function submit(compile, expected = '') {
 document.querySelectorAll('#presets button').forEach((b,i) => b.onclick = () => { task.value=examples[i]; reset(); });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
 reserved.onchange = project.onchange = mode.onchange = task.oninput = reset;
+profile.onchange = () => {
+  reset();
+  $('#comparisonResult').replaceChildren();
+};
 $('#generate').onclick = () => submit(false);
 $('#compile').onclick = () => submit(true);
 async function hardware(route) {
   if (busy) return;
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#detect,#prepare');
+  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#profile,#detect,#prepare');
   controls.forEach(c => c.disabled = true);
   const info = $('#device');
   info.textContent = route === '/detect' ? '正在检测…' : '正在读取两份 Flash 备份，请保持连接…';

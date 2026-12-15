@@ -34,7 +34,7 @@ function render(data) {
       node(box,'p',item.reference ? '与 '+item.reference+' 实板验证固件完全一致' : '未匹配到实板验证记录');
       node(box,'code','SHA-256  '+item.bin.sha256);
     } else node(box,'p',data.compile ? '编译失败 · '+item.error : '源码已生成 · 尚未编译',data.compile?'error':'');
-    for (const w of item.warnings) node(box,'p',w.net==='LED_PC13'?'单端网络 · 原理图省略了板载 LED 电路。':w.message);
+    for (const w of item.warnings) node(box,'p',w.explanation ?? w.message);
     const details=node(box,'details','');
     node(details,'summary','工程目录');
     node(details,'code',item.directory);
@@ -58,7 +58,7 @@ function render(data) {
 
 export function setupComparison(builderBusy) {
   let running=false;
-  const controls=document.querySelectorAll('#comparison select,#comparison button,#builderTab');
+  const controls=document.querySelectorAll('#comparison select,#comparison button,#builderTab,#profile');
   async function compare(compile) {
     if (running || builderBusy()) return;
     running=true;
@@ -67,7 +67,7 @@ export function setupComparison(builderBusy) {
     node(panel,'p',compile?'正在读取两侧接线并分别编译…':'正在核对接线并生成源码…','empty');
     try {
       const response=await fetch('/compare',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({before:$('before').value,after:$('after').value,compile})});
+        body:JSON.stringify({before:$('before').value,after:$('after').value,compile,profile:$('profile').value})});
       const data=await response.json();
       if (!response.ok) throw Error(data.error || '对比失败');
       render(data);

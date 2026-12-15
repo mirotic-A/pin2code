@@ -8,6 +8,7 @@ header{background:white;border-bottom:1px solid #d9e3e2;padding:16px 0}
 .local,small,footer,p,.mono{font-size:13px;color:#536973}
 .local:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#09997b;margin-right:9px}
 .intro{margin:28px 0 20px}
+.profileRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 h1,h2,p{margin:0}
 h1{font-size:28px}
 h2{font-size:18px}

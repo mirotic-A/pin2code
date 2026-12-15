@@ -12,6 +12,9 @@
 <span class="local">本地工作台</span></div></header>
 <main class="wrap">
 <div class="row intro"><h1>固件工作台</h1><nav class="row"><button id="builderTab" aria-pressed="true">固件生成</button><button id="compareTab" aria-pressed="false">改版对比</button></nav></div>
+<div class="profileRow"><label for="profile">开发板配置</label>
+<select id="profile"><option value="">未指定</option><option value="bluepill">STM32F103 Blue Pill</option></select>
+<small>用于解释板载资源警告，不改动接线或固件。</small></div>
 <div id="builder">
 <div class="grid">
 <section class="editor">

@@ -1,0 +1,13 @@
+{
+  "board": "STM32F103 Blue Pill",
+  "mcu": "STM32F103C8T6",
+  "resources": [
+    {
+      "type": "LED",
+      "name": "LED_PC13",
+      "pin": "PC13",
+      "activeLow": true,
+      "onboard": true
+    }
+  ]
+}

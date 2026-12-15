@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { studio } from '../src/studio/server.js';
+import { describeBoard } from '../src/board-profile.js';
 
 async function start(t, provider, capture) {
   const output = await mkdtemp(join(tmpdir(), 'pin2code-studio-'));
@@ -22,6 +23,47 @@ async function start(t, provider, capture) {
   return { url, post, output };
 }
 const local = { task:'LED每隔1秒翻转一次，OLED多功能页面切换', ai:false, compile:false };
+
+test('Blue Pill profile explains only the exact MCU LED net without changing the firmware',async t=>{
+  const {post}=await start(t);
+  const input={...local,example:'PB6'};
+  const original=await (await post(input)).json();
+  const selected=await (await post({...input,profile:'bluepill'})).json();
+  assert.match(original.warnings[0].explanation,/警告/);
+  assert.equal(selected.warnings[0].resource.pin,'PC13');
+  assert.match(selected.warnings[0].explanation,/低电平/);
+  const report=JSON.parse(selected.files['pin2code_generation.json']);
+  assert.deepEqual(report.boardProfile.warnings,selected.warnings);
+  for(const name of ['main.c','pin2code_board.h','board-contract.json','startup.s','memory.sct'])
+    assert.equal(selected.files[name],original.files[name]);
+  const contract=JSON.parse(selected.files['board-contract.json']);
+  for(const modify of [
+    (m,p)=>p.pinName='PC1',
+    (m,p)=>p.componentId='J1',
+    m=>m.device='other',
+    (m,p,n)=>n.pins.push(p),
+    (m,p,n,b)=>b.diagnostics[0].net='KEY_N',
+    (m,p,n,b)=>b.diagnostics[0].code='OTHER',
+  ]) {
+    const b=structuredClone(contract);
+    const n=b.nets.find(n=>n.name==='LED_PC13');
+    modify(b.components.find(c=>c.role==='mcu'),n.pins[0],n,b);
+    const [w]=describeBoard(b,'bluepill',report.configuration).warnings;
+    assert.equal(w.resource,undefined);
+    assert.equal(w.severity,'warning');
+  }
+});
+
+test('profile selection covers comparison and rejects unknown profiles on both routes',async t=>{
+  const {post,url}=await start(t);
+  const compare=profile=>post({before:'',after:'',compile:false,profile},url,'/compare');
+  const data=await (await compare('bluepill')).json();
+  for(const side of [data.before,data.after]) assert.equal(side.warnings[0].resource.name,'LED_PC13');
+  assert.equal((await compare('../x')).status,400);
+  assert.equal((await post({...local,profile:{}})).status,400);
+  const manual=await (await post({...local,profile:'bluepill'})).json();
+  assert.deepEqual(manual.warnings,[]);
+});
 
 test('GPIO conflicts stop before writing, both user choices revalidate the target', async t=>{
   const {post,output}=await start(t);

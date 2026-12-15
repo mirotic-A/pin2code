@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { device } from './device.js';
+import { describeBoard, validProfile } from '../board-profile.js';
 import { checkReservation, examples, recommendResolution, reservable } from './gpio.js';
 import { readFile, mkdir, mkdtemp, writeFile, readdir, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -32,7 +33,7 @@ async function projects(options) {
   return found;
 }
 
-export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '' }, options = {}, fixture = null) {
+export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '', profile = '' }, options = {}, fixture = null) {
   if (example) fixture = examples.get(example);
   let contract;
   if (fixture) {
@@ -66,13 +67,18 @@ export async function build({ task, ai, compile, project = '', reserved = '', ex
   const plan = ai ? await planF103(provider(), task) : null;
   const app = plan?.app ?? task;
   const { files, report } = await generateF103Oled(contract, app);
+  const diagnostics = describeBoard(contract,profile,report.configuration);
+  if (profile) {
+    report.boardProfile = diagnostics;
+    files['pin2code_generation.json'] = JSON.stringify(report,null,2)+'\n';
+  }
   const parent = options.output ?? join(root, 'agent-runs/studio');
   await mkdir(parent, { recursive: true });
   const directory = await mkdtemp(join(parent, 'project-'));
   for (const [name, contents] of Object.entries(files)) await writeFile(join(directory, name), contents);
   const result = { directory, files, application: report.application, firmware: {},
     project, example, reserved, oledPins:report.configuration.oledPins,
-    source:contract.source, stats:contract.stats, warnings:contract.diagnostics.filter(d=>d.severity==='warning'), plan };
+    source:contract.source, stats:contract.stats, board:diagnostics.board, warnings:diagnostics.warnings, plan };
   if (compile) {
     const report = await compileF103(directory, await snapshotSources(directory), options.compilerOptions ?? {});
     result.build = report;
@@ -90,17 +96,17 @@ const verified = new Map([
   ['35ed902d6cd96524d59df47c8531adefd8e2d11625a432778fcaf701eb0374ec','PB6/PB7'],
 ]);
 
-async function compare({before,after,compile},options) {
+async function compare({before,after,compile,profile},options) {
   const task = 'LED每隔1秒翻转一次，OLED多功能页面切换';
   async function side(project,fixture,label) {
     try {
-      const r = await build({task,ai:false,compile,project},options,project ? null : fixture);
+      const r = await build({task,ai:false,compile,project,profile},options,project ? null : fixture);
       const board = JSON.parse(r.files['board-contract.json']);
       const mcu = board.components.find(c=>c.designator==='U1');
       const pins = Object.fromEntries(mcu.pins.filter(p=>p.net).map(p=>[p.net,{number:p.pinNumber,name:p.pinName}]));
       const bin = r.build?.ok ? r.build.artifacts['firmware.bin'] : null;
       return {files:r.files, summary:{source:project ? project+'.eprj3' : fixture, pins,
-        directory:r.directory, warnings:r.warnings, bin, error:r.build && !r.build.ok ? r.build.error || r.build.code : null,
+        directory:r.directory, board:r.board, warnings:r.warnings, bin, error:r.build && !r.build.ok ? r.build.error || r.build.code : null,
         reference:verified.get(bin?.sha256) ?? null}};
     } catch (e) { throw Error(label+' · '+e.message); }
   }
@@ -148,9 +154,10 @@ export function studio(options = {}) {
       try { data = JSON.parse(body); } catch { return reply(400, {}); }
       if (req.url === '/projects') return reply(200,[...(await projects(options)).keys()]);
       if (busy) return reply(409, { error: '已有任务正在执行，请稍后重试' });
+      if (!validProfile(data?.profile)) return reply(400,{error:'未知开发板配置'});
       if (req.url === '/compare') {
         if (typeof data?.before !== 'string' || typeof data.after !== 'string' ||
-          typeof data.compile !== 'boolean' || Object.keys(data).length !== 3)
+          typeof data.compile !== 'boolean' || Object.keys(data).some(k=>!['before','after','compile','profile'].includes(k)))
           return reply(400,{error:'请选择两份原理图'});
         busy = true;
         try { return reply(200,await compare(data,options)); }
@@ -165,7 +172,7 @@ export function studio(options = {}) {
       if (typeof data?.task !== 'string' || !data.task.trim() || data.task.length > 160 ||
         typeof data.ai !== 'boolean' || typeof data.compile !== 'boolean' ||
         (Object.hasOwn(data,'project') && typeof data.project !== 'string') ||
-        Object.keys(data).some(k=>!['task','ai','compile','project','reserved','example','expected'].includes(k)))
+        Object.keys(data).some(k=>!['task','ai','compile','project','reserved','example','expected','profile'].includes(k)))
         return reply(400, { error: '请填写 1 至 160 个字符的需求' });
       if ((data.reserved !== undefined && !['',...reservable].includes(data.reserved)) ||
           [data.example,data.expected].some(pin=>pin !== undefined && pin !== '' && !examples.has(pin)) ||
