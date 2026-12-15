@@ -122,6 +122,14 @@ node scripts/f103-build-check.js
 构建脚本可依次指定输出目录和编译器目录。成功退出 0，失败退出 1。
 诊断字段和接线见 [OLED 测试说明](firmware/f103-oled-smoke/README.md)。
 
+### 独立按键驱动（实验）
+
+[key.c](firmware/drivers/key.c) 提取了三页模式的手势识别逻辑，尚未接入固件生成器。每个按键在开启中断前准备一个零初始化的 `static Key key;`。在 1 ms 中断里调用 `key_sample_ms(&key, pressed)`，按下时传非零值。主循环每次调用 `key_pop(&key)` 取出最早的一个事件，空队列立即返回 `KEY_NONE`。计时器独立运行。
+
+消抖 20 ms，松开确认后等待 350 ms 判定单击，期间确认第二次按下会暂停倒计时。长按约 2 秒只触发一次。默认可存 8 个事件，满时丢弃新事件，`key_dropped(&key)` 返回累计丢弃次数，达到 `UINT32_MAX` 后保持不变。调整容量时所有编译单元须统一定义 `KEY_CAPACITY`（1～128）。
+
+安装 GCC 后可用 `node --test tests/key-queue.test.js` 单独模拟手势、队满和循环读写。未安装 GCC 时该测试跳过。
+
 ## F103 OLED 生成目标
 
 ### 从嘉立创 EDA 教学原理图生成三页应用
