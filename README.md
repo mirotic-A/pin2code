@@ -108,11 +108,12 @@ node --test tests/eco.test.js
 
 - 嘉立创 EDA 工程可导出网表、提取板级契约、检查连接、生成 STM32 HAL 模板并分析 ECO。G030 模板尚未完成整机验收。
 - F103 OLED 命令行和网页工作台均支持指定教学原理图和实测接线契约。实板已确认秒数正常递增，按键版连续短按显示 1、2、3，长按后归零。断连恢复仅经过主机模拟。
+- 独立按键和软件计时器驱动已通过主机模拟与目标编译。计时器另已通过独立链接检查。两者尚未接入生成器或三页固件，未做实板验证。
 - DeepSeek 已跑通生成与编译调用。OpenAI、千问适配尚未实测。Agent 暂不支持任意应用生成、自动修复或烧录。
 
 ## 本地验证
 
-使用 Node.js 22 或更高版本，在项目根目录执行。第一条运行测试，有 GCC 时会编译并运行 OLED 故障模拟。第二条使用本机 ARMCC 5 生成并编译固件。两条命令都不调用模型或访问开发板。
+使用 Node.js 22 或更高版本，在项目根目录执行。第一条运行测试，有 GCC 时会编译并运行显示故障、按键和计时器模拟。第二条使用本机 ARMCC 5 生成并编译固件。两条命令都不调用模型或访问开发板。
 
 ```powershell
 node --test
@@ -129,6 +130,45 @@ node scripts/f103-build-check.js
 消抖 20 ms，松开确认后等待 350 ms 判定单击，期间确认第二次按下会暂停倒计时。长按约 2 秒只触发一次。默认可存 8 个事件，满时丢弃新事件，`key_dropped(&key)` 返回累计丢弃次数，达到 `UINT32_MAX` 后保持不变。调整容量时所有编译单元须统一定义 `KEY_CAPACITY`（1～128）。
 
 安装 GCC 后可用 `node --test tests/key-queue.test.js` 单独模拟手势、队满和循环读写。未安装 GCC 时该测试跳过。
+
+### 独立软件计时器（实验）
+
+将 [timer.c](firmware/drivers/timer.c) 加入编译，头文件目录设为 `firmware/drivers`。应用只需 [timer.h](firmware/drivers/timer.h)。每个任务使用一个零初始化、跨轮保存的计时器，避免直接读写内部成员。
+
+框架通过 [timer_runtime.h](firmware/drivers/timer_runtime.h) 在每轮开始时传入一次系统毫秒数，在轮末检查首个错误。仅限单线程前台配对调用，不可嵌套或在中断里操作计时器。下面的示例模拟两轮更新，演示如何按原有节拍控制指示灯。
+
+```c
+#include "timer_runtime.h"
+
+int main(void) {
+    Timer led = {0};
+    TimerResult result;
+    unsigned led_on = 0;
+
+    Timer_BeginFrame(0);                    // 第一轮，启动 500 毫秒周期
+    Timer_Init(&led, 500, TIMER_AUTO);
+    if (Timer_EndFrame() != TIMER_OK) return 1;
+
+    Timer_BeginFrame(1600);                 // 下一轮，已经过 3 个周期
+    result = Timer_Poll(&led);
+    if (Timer_EndFrame() != TIMER_OK) return 1;
+    if (result.status == TIMER_OK && result.count % 2u) led_on ^= 1u;
+    return led_on == 1u ? 0 : 1;           // 下次到期仍是 2000 毫秒
+}
+```
+
+| 应用接口 | 行为 |
+| --- | --- |
+| `Timer_Init`（初始化） | 周期为非零的 32 位无符号毫秒数。`TIMER_AUTO`（自动）立即启动，`TIMER_MANUAL`（手动）等待启动。参数错误保留原配置。 |
+| `Timer_Start`（启动） | 仅从停止状态启动。运行中重复启动返回 `TIMER_ALREADY_RUNNING`（已在运行）。 |
+| `Timer_Stop`（停止） | 丢弃未领取的周期和余量，保留周期配置，允许重复停止。 |
+| `Timer_Restart`（重新计时） | 初始化成功后可从任一状态清除进度，从本轮时刻重新运行。 |
+| `Timer_Pause`（暂停）与 `Timer_Resume`（恢复） | 暂停冻结全部未领取进度。恢复接续原进度，排除暂停时间。两者重复调用均报错。 |
+| `Timer_Poll`（轮询） | 返回 `status`（状态）和 `count`（完整周期数）。暂停后仍可领取此前到期的周期一次。停止或未到期时成功返回零次，出错时返回错误状态和零次。 |
+
+每次先检查状态。未初始化、无有效轮次或非法状态下的操作会报错，计时器保持原样。无符号减法能跨越毫秒计数回绕，但未领取的有效运行时间（含此前余量）必须小于 2³² 毫秒，约 49.7 天。应用需定期轮询。
+
+安装 GCC（主机编译器）后执行 `node --test tests/timer.test.js`，可单独运行[状态转换、跨回绕暂停和长期计数测试](tests/timer-driver.c)。缺少编译器时该测试会跳过。
 
 ## F103 OLED 生成目标
 
