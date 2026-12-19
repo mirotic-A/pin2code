@@ -3,10 +3,10 @@ import { promisify, isDeepStrictEqual } from 'node:util';
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { targetInputs } from '../f103-targets.js';
 
 const exec = promisify(execFile);
 export const DEFAULT_COMPILER_BIN = 'D:\\Keil_v5\\ARM\\ARMCC\\bin';
-const inputs = ['main.c', 'startup.s', 'memory.sct', 'pin2code_board.h', 'board-contract.json'];
 const hash = data => createHash('sha256').update(data).digest('hex');
 const hex32 = value => '0x' + value.toString(16).toUpperCase().padStart(8, '0');
 
@@ -18,7 +18,7 @@ export function formatBuildResult(result) {
   const { stackPointer, resetVector } = result.vectors;
   const bin = result.artifacts['firmware.bin'];
   return [
-    'F103 OLED 工程编译通过。未烧录，未实板验证。',
+    (result.target === 'f103-blink' ? 'F103 分层闪灯' : 'F103 OLED') + ' 工程编译通过。未烧录，未实板验证。',
     '工程目录 ' + result.directory,
     '固件文件 ' + join(result.buildDirectory, 'firmware.bin'),
     'BIN 大小 ' + bin.bytes + ' 字节，SHA256 ' + bin.sha256,
@@ -27,22 +27,45 @@ export function formatBuildResult(result) {
     '编译报告 ' + result.reportPath,
   ].join('\n');
 }
-export async function snapshotSources(directory) {
+// 工作台从生成器的内存结果建立基准，避免把写盘后的改动当作原始输入。
+export function generatedHashes(files, target) {
+  return Object.fromEntries(targetInputs(target).map(name => [name, hash(files[name])]));
+}
+
+export async function snapshotSources(directory, target = 'f103-oled') {
   const result = {};
-  for (const name of inputs) result[name] = hash(await readFile(join(directory, name)));
+  for (const name of targetInputs(target)) result[name] = hash(await readFile(join(directory, name)));
   return result;
+}
+
+export function checkBlinkVectors(image, map) {
+  if (image.length < 64 || image.length > 65536) throw new Error('闪灯镜像长度异常');
+  const sp = image.readUInt32LE(0);
+  if (sp <= 0x20000000 || sp > 0x20005000 || sp % 8) throw new Error('初始栈指针异常');
+  for (const [slot, name] of [[1, 'Reset_Handler'], [15, 'SysTick_Handler']]) {
+    const vector = image.readUInt32LE(slot * 4);
+    const symbol = map.match(new RegExp('^\\s*' + name + '\\s+(0x[\\da-f]+)\\s+Thumb Code', 'im'));
+    if (!symbol || vector !== Number(symbol[1]) || !(vector & 1) ||
+        vector === image.readUInt32LE(14 * 4) ||
+        vector - 1 < 0x08000000 || vector - 1 >= 0x08000000 + image.length) {
+      throw new Error('向量表第 ' + slot + ' 项未指向 ' + name);
+    }
+  }
+  return image.readUInt32LE(60);
 }
 
 // Fixed executable/argument list; never execute generated scripts or a shell.
 export async function compileF103(directory, expectedSources, options = {}, dependencies = {}) {
+  const target = options.target ?? 'f103-oled';
+  const units = targetInputs(target).filter(name => name.endsWith('.c'));
   const run = dependencies.exec ?? exec;
   const buildDirectory = await mkdtemp(join(directory, 'build-agent-'));
   const compilerBin = resolve(options.compilerBin ?? DEFAULT_COMPILER_BIN);
-  const report = { schemaVersion: '0.1', target: 'f103-oled', directory, buildDirectory,
+  const report = { schemaVersion: '0.1', target, directory, buildDirectory,
     compilerBin, sourceHashes: expectedSources, startedAt: new Date().toISOString(),
     ok: false, verification: { compiled: false, flashed: false, hardwareTested: false }, steps: [] };
   const unchanged = async () => {
-    if (!isDeepStrictEqual(await snapshotSources(directory), expectedSources)) {
+    if (!isDeepStrictEqual(await snapshotSources(directory, target), expectedSources)) {
       throw Object.assign(new Error('Generated sources changed; generate again before compiling'), { code: 'SOURCE_CHANGED' });
     }
   };
@@ -62,11 +85,16 @@ export async function compileF103(directory, expectedSources, options = {}, depe
   try {
     await unchanged();
     await step('armcc.exe', ['--vsn']);
-    await step('armcc.exe', ['--cpu', 'Cortex-M3', '--c99', '--library_type=microlib', '-O1', '--debug', '--strict',
-      '-I', directory, '-c', join(directory, 'main.c'), '-o', 'main.o']);
+    const objects = ['startup.o'];
+    for (const unit of units) {
+      const object = unit.slice(0, -2) + '.o';
+      await step('armcc.exe', ['--cpu', 'Cortex-M3', '--c99', '--library_type=microlib', '-O1', '--debug', '--strict',
+        '-I', directory, '-c', join(directory, unit), '-o', object]);
+      objects.push(object);
+    }
     await step('armasm.exe', ['--cpu', 'Cortex-M3', '--debug', join(directory, 'startup.s'), '-o', 'startup.o']);
     await step('armlink.exe', ['--cpu', 'Cortex-M3', '--library_type=microlib', '--scatter', join(directory, 'memory.sct'),
-      '--entry', 'Reset_Handler', '--map', '--symbols', '--info', 'sizes', '--list', 'firmware.map', 'startup.o', 'main.o', '-o', 'firmware.axf']);
+      '--entry', 'Reset_Handler', '--map', '--symbols', '--info', 'sizes', '--list', 'firmware.map', ...objects, '-o', 'firmware.axf']);
     await step('fromelf.exe', ['--bin', '--output', 'firmware.bin', 'firmware.axf']);
     await step('fromelf.exe', ['--i32', '--output', 'firmware.hex', 'firmware.axf']);
     await unchanged();
@@ -83,6 +111,11 @@ export async function compileF103(directory, expectedSources, options = {}, depe
       reset - 1 < 0x08000000 || reset - 1 >= 0x08000000 + binary.length) throw new Error('Invalid Cortex-M3 startup vectors');
     report.vectors = { stackPointer: sp, resetVector: reset,
       stackPointerHex: hex32(sp), resetVectorHex: hex32(reset), resetEntryHex: hex32(reset - 1) };
+    if (target === 'f103-blink') {
+      const map = await readFile(join(buildDirectory, 'firmware.map'), 'utf8');
+      report.vectors.sysTickVector = checkBlinkVectors(binary, map);
+      report.vectors.sysTickVectorHex = hex32(report.vectors.sysTickVector);
+    }
     report.ok = true; report.verification.compiled = true;
   } catch (error) {
     report.code = error.code ?? 'BUILD_VALIDATION_FAILED'; report.error = error.message;

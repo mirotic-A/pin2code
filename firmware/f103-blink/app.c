@@ -2,11 +2,13 @@
 #include "led.h"
 #include "timer.h"
 
+#define BLINK_INTERVAL_MS 500u
+
 static Timer blink = {0};
 
 AppStatus App_Init(void) {
-    /* 只在初始化时建立一次 500 毫秒的周期任务。 */
-    TimerStatus status = Timer_Init(&blink, 500, TIMER_AUTO);
+    /* 只在初始化时建立一次周期任务。 */
+    TimerStatus status = Timer_Init(&blink, BLINK_INTERVAL_MS, TIMER_AUTO);
     return status == TIMER_OK ? APP_OK : APP_TIMER_ERROR;
 }
 

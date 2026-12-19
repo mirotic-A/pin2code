@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { device } from './device.js';
-import { describeBoard, validProfile } from '../board-profile.js';
+import { boardProfile, describeBoard, validProfile } from '../board-profile.js';
 import { checkReservation, examples, recommendResolution, reservable } from './gpio.js';
 import { readFile, mkdir, mkdtemp, writeFile, readdir, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { createProvider } from '../agent/provider.js';
 import { planF103 } from '../agent/f103-plan.js';
 import { generateF103Oled, validateF103Board } from '../generators/f103-oled.js';
-import { compileF103, snapshotSources } from '../agent/compiler.js';
+import { generateF103Blink } from '../generators/f103-blink.js';
+import { compileF103, generatedHashes } from '../agent/compiler.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const contractPath = join(root, 'profiles/boards/f103-oled-observed.json');
@@ -33,7 +34,13 @@ async function projects(options) {
   return found;
 }
 
-export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '', profile = '' }, options = {}, fixture = null) {
+export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '', profile = '', target = 'f103-oled' }, options = {}, fixture = null) {
+  const blink = target === 'f103-blink';
+  if (blink) {
+    if (ai) throw Error('分层闪灯只支持本地规则');
+    if (profile !== 'bluepill') throw Error('请在开发板配置中选择 STM32F103 Blue Pill');
+    if (!example && !project) throw Error('请选择示例网表或对应的本地教学工程');
+  } else if (target !== 'f103-oled') throw Error('未知工程类型');
   if (example) fixture = examples.get(example);
   let contract;
   if (fixture) {
@@ -50,7 +57,7 @@ export async function build({ task, ai, compile, project = '', reserved = '', ex
     provider: 'deepseek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com',
   });
   if (ai || reserved || expected) {
-    const deployment = await validateF103Board(contract,true);
+    const deployment = await validateF103Board(contract,!blink);
     if (expected && expected !== deployment.oledPins.scl) throw Error('接线已变化，请重新检查预留和方案');
     const conflict = checkReservation(deployment,reserved);
     if (conflict) {
@@ -66,21 +73,24 @@ export async function build({ task, ai, compile, project = '', reserved = '', ex
   }
   const plan = ai ? await planF103(provider(), task) : null;
   const app = plan?.app ?? task;
-  const { files, report } = await generateF103Oled(contract, app);
+  const { files, report } = blink
+    ? await generateF103Blink(contract, app, boardProfile(profile))
+    : await generateF103Oled(contract, app);
   const diagnostics = describeBoard(contract,profile,report.configuration);
   if (profile) {
     report.boardProfile = diagnostics;
     files['pin2code_generation.json'] = JSON.stringify(report,null,2)+'\n';
   }
+  const hashes = compile ? generatedHashes(files, target) : null;
   const parent = options.output ?? join(root, 'agent-runs/studio');
   await mkdir(parent, { recursive: true });
   const directory = await mkdtemp(join(parent, 'project-'));
   for (const [name, contents] of Object.entries(files)) await writeFile(join(directory, name), contents);
-  const result = { directory, files, application: report.application, firmware: {},
+  const result = { target, directory, files, application: report.application, firmware: {},
     project, example, reserved, oledPins:report.configuration.oledPins,
     source:contract.source, stats:contract.stats, board:diagnostics.board, warnings:diagnostics.warnings, plan };
   if (compile) {
-    const report = await compileF103(directory, await snapshotSources(directory), options.compilerOptions ?? {});
+    const report = await compileF103(directory, hashes, { ...options.compilerOptions, target }, options.compiler);
     result.build = report;
     if (report.ok) {
       for (const name of ['firmware.bin','firmware.hex']) {
@@ -154,6 +164,7 @@ export function studio(options = {}) {
       try { data = JSON.parse(body); } catch { return reply(400, {}); }
       if (req.url === '/projects') return reply(200,[...(await projects(options)).keys()]);
       if (busy) return reply(409, { error: '已有任务正在执行，请稍后重试' });
+      if (req.url === '/build') board.clear();
       if (!validProfile(data?.profile)) return reply(400,{error:'未知开发板配置'});
       if (req.url === '/compare') {
         if (typeof data?.before !== 'string' || typeof data.after !== 'string' ||
@@ -168,11 +179,12 @@ export function studio(options = {}) {
         try { return reply(200,await board.handle(req.url,data)); }
         finally { busy = false; }
       }
-      board.clear();
+      if (data?.target !== undefined && !['f103-oled','f103-blink'].includes(data.target))
+        return reply(400, { error: '未知工程类型' });
       if (typeof data?.task !== 'string' || !data.task.trim() || data.task.length > 160 ||
         typeof data.ai !== 'boolean' || typeof data.compile !== 'boolean' ||
         (Object.hasOwn(data,'project') && typeof data.project !== 'string') ||
-        Object.keys(data).some(k=>!['task','ai','compile','project','reserved','example','expected','profile'].includes(k)))
+        Object.keys(data).some(k=>!['task','ai','compile','project','reserved','example','expected','profile','target'].includes(k)))
         return reply(400, { error: '请填写 1 至 160 个字符的需求' });
       if ((data.reserved !== undefined && !['',...reservable].includes(data.reserved)) ||
           [data.example,data.expected].some(pin=>pin !== undefined && pin !== '' && !examples.has(pin)) ||
@@ -181,7 +193,7 @@ export function studio(options = {}) {
       try {
         const result = await build(data, options);
         if (result.conflict) return reply(409,result);
-        board.register(result);
+        if (result.target === 'f103-oled') board.register(result);
         reply(200,result);
       }
       finally { busy = false; }

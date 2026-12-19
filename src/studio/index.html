@@ -14,10 +14,12 @@
 <div class="row intro"><h1>固件工作台</h1><nav class="row"><button id="builderTab" aria-pressed="true">固件生成</button><button id="compareTab" aria-pressed="false">改版对比</button></nav></div>
 <div class="profileRow"><label for="profile">开发板配置</label>
 <select id="profile"><option value="">未指定</option><option value="bluepill">STM32F103 Blue Pill</option></select>
-<small>用于解释板载资源警告，不改动接线或固件。</small></div>
+<small>显示屏工程用它解释板载资源警告。分层闪灯还需核对板载灯的有效电平。</small></div>
 <div id="builder">
 <div class="grid">
 <section class="editor">
+<div class="row"><label for="target">工程类型</label>
+<select id="target"><option value="f103-oled">显示屏工程（原模板）</option><option value="f103-blink">仅板载灯（分层）</option></select></div>
 <div class="row"><label for="project">接线来源</label><select id="project"><option value="">实测接线契约 · PB8/PB9</option></select></div>
 <small id="projectInfo" role="status">正在查找本地原理图…</small>
 <div class="row"><label for="reserved">为其他外设预留 GPIO</label>
@@ -45,17 +47,27 @@
 <rect x="142" y="54" width="13" height="144" fill="url(#pins)"/>
 <g id="wires"></g>
 <circle id="led" cx="47" cy="182" r="5" fill="#5bf4b7"/><text x="60" y="187">PC13</text>
+<g id="blinkDiagram" hidden>
+<path d="M47 193V214H316V130H352" fill="none" stroke="#5bf4b7" stroke-width="2"/>
+<circle cx="47" cy="182" r="11" fill="none" stroke="#5bf4b7"/>
+<text x="364" y="106" fill="#70f0ca">PC13</text>
+<text x="364" y="135">板载指示灯</text>
+<text x="364" y="162" font-size="13">低电平点亮</text>
+</g>
+<g id="displayDiagram">
 <rect x="356" y="27" width="137" height="130" rx="7" fill="#20557c" stroke="#4584ab"/>
 <rect x="365" y="40" width="119" height="103" rx="3" fill="#07131e" stroke="#6994a6"/>
 <g fill="#b7edff" text-anchor="middle"><text x="425" y="68">PIN2CODE</text><text x="425" y="96" id="screen">SEC</text><text x="425" y="124">0000000000</text></g>
 <rect x="356" y="174" width="52" height="52" rx="6" fill="#959fa6" stroke="#cfdee3"/><circle cx="382" cy="200" r="17" fill="#1d303c" stroke="#526677" stroke-width="4"/>
 <text x="425" y="205">按键</text>
+</g>
 </svg>
-<div class="row legend"><span>OLED · 128 × 64</span><span>软件 I²C · 0x3C</span></div>
+<div class="row legend" id="displayLegend"><span>OLED · 128 × 64</span><span>软件 I²C · 0x3C</span></div>
+<div class="row legend" id="blinkLegend" hidden><span>初始熄灭 · 主循环翻转</span><span>不驱动显示屏和按键</span></div>
 </section>
 </div>
 <section class="output">
-<div class="row"><strong>ST-Link · F103 64 KiB</strong><div><button id="detect">检测设备</button> <button disabled id="prepare">备份并检查</button></div></div>
+<div class="row"><strong id="deviceTitle">ST-Link · F103 64 KiB</strong><div id="deviceActions"><button id="detect">检测设备</button> <button disabled id="prepare">备份并检查</button></div></div>
 <p id="device" class="mono" role="status">编译通过后可备份。写入需要单独确认。</p>
 <div class="row tabs"><div><button class="selected" data-tab="result">构建结果</button><button data-tab="source">源代码</button><button data-tab="log">编译日志</button></div><small id="state" role="status">等待生成</small></div>
 <div id="content"></div>

@@ -8,6 +8,24 @@ function requireFact(condition, message) {
   if (!condition) throw Object.assign(new Error(message), { code: 'F103_OLED_CONTRACT_UNSUPPORTED' });
 }
 
+function ledInterval(part) {
+  const match = /^(?:让)?(?:板载)?LED每隔?([一二三四五六七八九十]|\d+(?:\.\d{1,3})?)(毫秒|秒|MS|S)(?:闪烁|翻转|切换)(?:一次)?$/.exec(part);
+  if (!match) return;
+  const amount = '一二三四五六七八九十'.indexOf(match[1]) + 1 || Number(match[1]);
+  const ms = ['秒','S'].includes(match[2]) ? Math.round(amount * 1000) : amount;
+  if (!Number.isInteger(ms) || ms < 50 || ms > 60000) {
+    throw new Error('LED 翻转间隔须为 50 到 60000 的整数毫秒');
+  }
+  return ms;
+}
+
+export function parseBlinkInterval(request) {
+  const ms = typeof request === 'string' && request.length <= 160
+    ? ledInterval(request.replace(/\s/g, '').replace(/。$/, '').toUpperCase()) : undefined;
+  if (ms === undefined) throw new Error('仅板载灯模式只接受闪灯需求，如“LED每隔500毫秒翻转一次”。显示或按键需求请切换至显示屏工程。');
+  return ms;
+}
+
 // Deliberately narrow first hardware target. Never silently ignore wiring changes.
 export function parseF103App(request) {
   if (typeof request !== 'string' || request.length > 160) throw new Error('Invalid F103 application request');
@@ -26,15 +44,11 @@ export function parseF103App(request) {
       display = 'uptime-seconds';
       continue;
     }
-    const match = /^(?:让)?(?:板载)?LED每隔?([一二三四五六七八九十]|\d+(?:\.\d{1,3})?)(毫秒|秒|MS|S)(?:闪烁|翻转|切换)(?:一次)?$/.exec(part);
-    if (!match || ledToggleMs !== undefined) {
+    const interval = ledInterval(part);
+    if (ledToggleMs !== undefined || interval === undefined) {
       throw new Error('无法完整解析需求，请使用 LED每隔1秒翻转一次，OLED显示运行时间');
     }
-    const amount = '一二三四五六七八九十'.indexOf(match[1]) + 1 || Number(match[1]);
-    ledToggleMs = ['秒','S'].includes(match[2]) ? Math.round(amount * 1000) : amount;
-    if (!Number.isInteger(ledToggleMs) || ledToggleMs < 50 || ledToggleMs > 60000) {
-      throw new Error('LED 翻转间隔须为 50 到 60000 的整数毫秒');
-    }
+    ledToggleMs = interval;
   }
   return { ledToggleMs: ledToggleMs ?? 500, display: display ?? 'frames' };
 }

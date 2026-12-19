@@ -8,6 +8,10 @@ export function validProfile(id) {
   return id === undefined || id === '' || profiles.has(id);
 }
 
+export function boardProfile(id) {
+  return structuredClone(profiles.get(id));
+}
+
 // Preserve original netlist diagnostics. A profile can explain a warning, never authorize wiring.
 export function describeBoard(contract, profileId, deployment) {
   const profile = profiles.get(profileId);

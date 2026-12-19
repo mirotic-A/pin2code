@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { DEFAULT_COMPILER_BIN } from '../src/agent/compiler.js';
+import { DEFAULT_COMPILER_BIN, checkBlinkVectors } from '../src/agent/compiler.js';
 import { exampleHeader } from '../firmware/f103-blink/board-config.js';
 
 const exec = promisify(execFile);
@@ -42,17 +42,5 @@ await exec(join(bin, 'fromelf.exe'), ['--bin', '--output', 'blink.bin', 'blink.a
   { cwd, windowsHide: true, timeout: 30000 });
 const image = await readFile(join(cwd, 'blink.bin'));
 const map = await readFile(join(cwd, 'blink.map'), 'utf8');
-const sp = image.readUInt32LE(0);
-if (image.length > 65536 || sp <= 0x20000000 || sp > 0x20005000 || sp % 8) {
-  throw new Error('镜像大小或初始栈指针超出 F103C8 的限制');
-}
-for (const [slot, name] of [[1, 'Reset_Handler'], [15, 'SysTick_Handler']]) {
-  const vector = image.readUInt32LE(slot * 4);
-  const symbol = map.match(new RegExp(`^\\s*${name}\\s+(0x[\\da-f]+)\\s+Thumb Code`, 'im'));
-  if (!symbol || vector !== Number(symbol[1]) || !(vector & 1) ||
-      vector === image.readUInt32LE(14 * 4) ||
-      vector - 1 < 0x08000000 || vector - 1 >= 0x08000000 + image.length) {
-    throw new Error(`向量表第 ${slot} 项未指向 ${name}`);
-  }
-}
+checkBlinkVectors(image, map);
 console.log(`独立闪灯示例编译和链接通过，${image.length} 字节，已核对复位和系统节拍向量。未烧录。\n${cwd}`);

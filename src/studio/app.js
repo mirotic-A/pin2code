@@ -3,6 +3,9 @@ const $ = selector => document.querySelector(selector);
 const project = $('#project');
 const reserved = $('#reserved');
 const profile = $('#profile');
+const target = $('#target');
+const blink = () => target.value === 'f103-blink';
+const defaultSource = project.options[0].text;
 for (const [pin,label] of [['PB6','PB6/PB7'],['PB8','PB8/PB9']]) {
   const item = new Option('示例网表 · '+label,'example:'+pin);
   item.dataset.example = pin;
@@ -13,6 +16,7 @@ let projectHint = '正在查找本地原理图…';
 const task = $('#task'), mode = $('#mode'), content = $('#content'), state = $('#state');
 const labels = { 'multi-page':'三页切换', 'uptime-seconds':'运行计时', 'button-count':'按键计数', frames:'LED 闪烁' };
 const examples = [task.value, 'LED每隔1秒翻转一次，OLED显示运行时间', 'LED每隔1秒翻转一次，按键计数', 'LED每250毫秒翻转一次'];
+let displayTask = task.value, displayMode = mode.value, blinkTask = 'LED每隔500毫秒翻转一次';
 const wires = [['3V3','VCC','#ff9379'],['GND','GND','#c1ccd5'],['PB8','SCL','#59dcb3'],['PB9','SDA','#70c6ff'],['PA0','KEY','#f3bc66']];
 $('#wires').innerHTML = wires.map(([from,to,color],i) => {
   const y = 58 + i*32;
@@ -21,6 +25,14 @@ $('#wires').innerHTML = wires.map(([from,to,color],i) => {
 }).join('')+'<path d="M252 90V215H312" stroke="#c1ccd5" fill="none" stroke-width="2"/><circle cx="252" cy="90" r="3"/><text x="320" y="220">GND</text>';
 let result, error, busy = false, tab = 'result';
 function showPins(pins) {
+  const onlyLed = blink();
+  for (const id of ['#displayDiagram','#displayLegend','#wires']) $(id).toggleAttribute('hidden',onlyLed);
+  for (const id of ['#blinkDiagram','#blinkLegend']) $(id).toggleAttribute('hidden',!onlyLed);
+  if (onlyLed) {
+    $('.diagram svg').setAttribute('aria-label','仅使用 PC13 板载灯，低电平点亮，初始熄灭');
+    $('.diagram small').textContent = result ? '固件配置 · 非实时' : '目标示意 · 非实时';
+    return;
+  }
   const scl = pins?.scl ?? (project.value ? '?' : 'PB8');
   const sda = pins?.sda ?? (project.value ? '?' : 'PB9');
   $('#pin-SCL').textContent = scl;
@@ -82,6 +94,7 @@ function render() {
     const picker = add('select','');
     picker.setAttribute('aria-label','选择源文件');
     for (const name of Object.keys(files)) picker.add(new Option(name,name));
+    if (result.target === 'f103-blink') picker.value = 'app.c';
     const code = add('pre',files[picker.value]);
     const link = add('a','下载当前文件');
     function update() {
@@ -98,14 +111,19 @@ function render() {
     add('pre', build.steps.map(s => [s.tool + '  ·  exit ' + s.exitCode, s.stdout, s.stderr].join('\n')).join('\n') + (build.error || ''));
     download('compile-report.json', JSON.stringify(build,null,2));
   } else {
-    add('strong',labels[application.display]+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
+    const onlyLed = result.target === 'f103-blink';
+    const label = onlyLed ? '仅板载灯（分层） · PC13' : labels[application.display];
+    add('strong',label+'  ·  LED 每 '+application.ledToggleMs+' ms 翻转');
+    if (onlyLed) add('p','应用从 app.c 开始。主循环轮询计时器，驱动保存亮灭状态。');
     if (result.project) {
-      add('p', result.oledPins.scl === 'PB6'
+      if (!onlyLed) add('p', result.oledPins.scl === 'PB6'
         ? '已适配改版 · SCL 从 PB8 改为 PB6，SDA 从 PB9 改为 PB7。烧录前请核对实物接线。'
         : '原版接线 · SCL 接 PB8，SDA 接 PB9');
       const {source, stats} = result;
       add('p',result.project+' / '+source.schematicName+' / '+source.pageName+' · 接线核对通过 · '+
         stats.componentCount+' 个元件 · '+stats.netCount+' 条网络 · '+stats.connectedPinCount+' 个已连接引脚','good');
+    } else if (onlyLed) {
+      add('p','接线来源 · '+(result.example === 'PB6' ? 'PB6/PB7' : 'PB8/PB9')+' 教学网表。仅使用板载灯。');
     } else add('p',result.example ? '接线来源 · 内置示例网表，未修改 EDA 工程。烧录前请核对实物。' : '接线来源 · 实测接线契约');
     if (result.board && !result.warnings.length) add('p','开发板配置 · '+result.board+' · 当前契约没有待解释的警告。');
     for (const w of result.warnings) add('p',w.explanation ?? w.message);
@@ -120,17 +138,34 @@ function render() {
     else add('p','已生成工程。可在源代码页查看文件，或选择生成并编译来构建新工程。');
   }
 }
+function sourceHint() {
+  let hint = project.selectedOptions[0]?.dataset.example ? '使用内置教学网表，不改动本地工程。'
+    : project.value ? '每次生成都重新读取已保存的工程。接线检查通过后才解析需求。' : projectHint;
+  if (blink() && !project.value) hint = '请选择教学网表或对应的本地工程。';
+  if (blink() && !profile.value) hint = '请先在上方选择 STM32F103 Blue Pill 开发板配置。' + hint;
+  $('#projectInfo').textContent = hint;
+}
+function updateControls() {
+  document.querySelectorAll('.editor button,.editor select,textarea,#profile').forEach(c => c.disabled = busy);
+  mode.disabled = busy || blink();
+  $('#detect').disabled = busy || blink();
+  $('#prepare').disabled = busy || blink() || !result?.buildId;
+}
 function reset() {
-  showPins();
-  $('#projectInfo').textContent = project.value ? '每次生成都重新读取已保存的工程。接线检查通过后才解析需求。' : projectHint;
-  $('#prepare').disabled = true;
-  $('#device').textContent = '编译通过后可备份。写入需要单独确认。';
   result = error = pending = null;
-  if (project.selectedOptions[0]?.dataset.example) $('#projectInfo').textContent='使用内置网表，不读取本地 EDA 工程。';
+  showPins();
+  const onlyLed = blink();
+  project.options[0].text = onlyLed ? '请选择教学网表或工程' : defaultSource;
+  $('#presets').hidden = $('#deviceActions').hidden = onlyLed;
+  $('#deviceTitle').textContent = onlyLed ? '分层闪灯 · F103' : 'ST-Link · F103 64 KiB';
+  $('#device').textContent = onlyLed ? '仅生成、编译和下载。此工程不提供设备操作。' : '编译通过后可备份。写入需要单独确认。';
+  sourceHint();
+  updateControls();
   tab = 'result';
   state.textContent = '等待生成';
   state.className = '';
-  $('#hint').textContent = mode.value === 'ai' ? '多方案冲突时向 DeepSeek 请求建议，检查通过后发送需求原文。分别计费，请勿输入敏感信息。' : '本地解析，不联网。选择示例后可修改 LED 翻转间隔。';
+  $('#hint').textContent = onlyLed ? '本地解析。翻转间隔为 50～60000 整数毫秒。亮灭一轮需要两个间隔。'
+    : mode.value === 'ai' ? '多方案冲突时向 DeepSeek 请求建议，检查通过后发送需求原文。分别计费，请勿输入敏感信息。' : '本地解析，不联网。选择示例后可修改 LED 翻转间隔。';
   document.querySelectorAll('#presets button').forEach((b,i) => b.classList.toggle('selected',task.value === examples[i]));
   $('#screen').textContent = /按键计数/.test(task.value) ? 'KEY' : /显示运行|页面|三页/.test(task.value) ? 'SEC' : 'OLED OK';
   render();
@@ -140,14 +175,13 @@ async function submit(compile, expected = '') {
   reset();
   if (!task.value.trim()) { error='请输入需求'; render(); return; }
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#profile,#detect');
-  controls.forEach(c => c.disabled = true);
+  updateControls();
   state.textContent = compile ? '正在构建' : '正在生成';
   render();
   try {
     const example = project.selectedOptions[0]?.dataset.example || '';
     const response = await fetch('/build', { method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ task:task.value, ai:mode.value==='ai', compile, project:example ? '' : project.value,
+      body:JSON.stringify({ target:target.value, task:task.value, ai:mode.value==='ai', compile, project:example ? '' : project.value,
         example, reserved:reserved.value, expected, profile:profile.value }) });
     const data = await response.json();
     if (data.conflict) {
@@ -160,8 +194,7 @@ async function submit(compile, expected = '') {
     if (!response.ok) throw new Error(data.error || '请求未完成');
     result = data;
     showPins(data.oledPins);
-    $('#prepare').disabled = !data.buildId;
-    $('#screen').textContent = ({frames:'OLED OK','button-count':'KEY'})[data.application.display] || 'SEC';
+    if (!blink()) $('#screen').textContent = ({frames:'OLED OK','button-count':'KEY'})[data.application.display] || 'SEC';
     state.textContent = !compile ? '已生成 · 未编译' : data.build.ok ? '编译通过 · 未烧录' : '编译失败';
     state.className = data.build?.ok === false ? 'error' : 'good';
   } catch(e) {
@@ -170,13 +203,26 @@ async function submit(compile, expected = '') {
     state.className = 'error';
   } finally {
     busy=false;
-    controls.forEach(c => c.disabled = false);
+    updateControls();
     render();
   }
 }
 document.querySelectorAll('#presets button').forEach((b,i) => b.onclick = () => { task.value=examples[i]; reset(); });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
 reserved.onchange = project.onchange = mode.onchange = task.oninput = reset;
+target.onchange = () => {
+  if (blink()) {
+    displayTask = task.value;
+    displayMode = mode.value;
+    task.value = blinkTask;
+    mode.value = 'local';
+  } else {
+    blinkTask = task.value;
+    task.value = displayTask;
+    mode.value = displayMode;
+  }
+  reset();
+};
 profile.onchange = () => {
   reset();
   $('#comparisonResult').replaceChildren();
@@ -184,10 +230,9 @@ profile.onchange = () => {
 $('#generate').onclick = () => submit(false);
 $('#compile').onclick = () => submit(true);
 async function hardware(route) {
-  if (busy) return;
+  if (busy || blink()) return;
   busy = true;
-  const controls = document.querySelectorAll('.editor button,textarea,#mode,#project,#reserved,#profile,#detect,#prepare');
-  controls.forEach(c => c.disabled = true);
+  updateControls();
   const info = $('#device');
   info.textContent = route === '/detect' ? '正在检测…' : '正在读取两份 Flash 备份，请保持连接…';
   async function post(path,body) {
@@ -218,8 +263,7 @@ async function hardware(route) {
     info.textContent += ' · '+e.message;
   } finally {
     busy = false;
-    controls.forEach(c => c.disabled = false);
-    $('#prepare').disabled = !result?.buildId;
+    updateControls();
   }
 }
 $('#detect').onclick = () => hardware('/detect');
@@ -236,4 +280,4 @@ try {
 } catch {
   projectHint = '工程列表读取失败，请检查目录权限并刷新页面。';
 }
-$('#projectInfo').textContent = projectHint;
+sourceHint();
