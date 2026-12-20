@@ -12,6 +12,9 @@
  * 测试不替换驱动中的起停、字节发送、地址探测和恢复逻辑。 */
 static volatile uint32_t enable, low, high, bsrr, idr, control, reload, current;
 static volatile uint32_t key_crl, key_bsrr, key_idr;
+static volatile uint32_t led_crh, led_bsrr;
+static uint32_t led_writes;
+enum { LIGHT_OFF = 1u << 13, LIGHT_ON = 1u << 29 };
 static const uint32_t scl = 1u << OLED_SCL_BIT, sda = 1u << OLED_SDA_BIT;
 static uint32_t lines, stuck, release_after, rises, reads;
 static int dirty, started, ack, nack_data, nack_on;
@@ -104,6 +107,8 @@ volatile uint32_t *OLED_Register(uint32_t address) {
         idr = lines & ~stuck & ~(ack ? sda : 0);
         return &idr;
     case 0x40010c10u: assert(enable & 8u); dirty = 1; return &bsrr;
+    case 0x40011004u: assert(led_bsrr == LIGHT_OFF && control == 0); return &led_crh;
+    case 0x40011010u: assert(enable & 16u); ++led_writes; return &led_bsrr;
     case 0xe000e010u: return &control;
     case 0xe000e014u: return &reload;
     case 0xe000e018u: return &current;
@@ -156,8 +161,11 @@ static void init_board(void) {
     key_idr = 1;
     key_bsrr = 0;
     low = high = initial;
-    assert(Board_Init() == OLED_OK);
-    assert(enable == 14 && control == 7 && reload == 7999 && current == 0);
+    led_crh = initial;
+    led_bsrr = 0;
+    assert(Board_Init() == APP_OK);
+    assert(enable == 30 && control == 7 && reload == 7999 && current == 0);
+    assert(led_crh == ((initial & ~(15u << 20)) | (6u << 20)) && led_bsrr == LIGHT_OFF);
     assert(key_crl == ((initial & ~15u) | 8u) && key_bsrr == 1);
     if (OLED_SCL_BIT == 6) {
         assert(low == ((initial & 0x00ffffffu) | 0x66000000u) && high == initial);
@@ -341,18 +349,18 @@ static void check_isolation(void) {
     assert(other.failures == 1 && info().failures == 1);
 }
 
-extern volatile uint32_t single_clicks;
-
 /* 只推进真实节拍中断，模拟前台尚未得到执行机会。 */
 static void ticks(int pressed, uint32_t ms) {
-    uint32_t before = starts, now = Board_Millis(), i;
+    uint32_t before = starts, writes = led_writes, now = Board_Millis(), i;
     key_idr = pressed ? 0xfffeu : 0xffffu;
     for (i = 0; i < ms; ++i) SysTick_Handler();
-    assert(Board_Millis() == now + ms && starts == before);
+    assert(Board_Millis() == now + ms && starts == before && led_writes == writes);
 }
 
 static void tap(void) { ticks(1, 60); ticks(0, 20); }
 static void twice(void) { tap(); tap(); }
+static void click(void) { tap(); ticks(0, 350); }
+static void hold(void) { ticks(1, 2000); ticks(0, 20); }
 
 static void foreground(void) {
     uint32_t before = starts, data = pixels;
@@ -377,7 +385,7 @@ static void check_key_timing(void) {
     ticks(1, 19);
     ticks(0, 81);
     for (i = 0; i < 118; ++i) foreground();
-    assert(!info().online && info().pending && !single_clicks);
+    assert(!info().online && info().pending);
     ticks(0, 730);
     twice();
     assert(Board_Millis() == 990);
@@ -392,13 +400,6 @@ static void check_key_timing(void) {
     finish_display();
     expect_screen("SEC ", "0000000001");
 
-    tap();
-    ticks(0, 349);
-    foreground();
-    assert(!single_clicks);
-    ticks(0, 1);
-    foreground();
-    assert(single_clicks == 1);
     twice();
     finish_display();
     expect_screen("STOP", "0000000001");
@@ -425,7 +426,157 @@ static void check_key_timing(void) {
     ticks(0, 20);
     finish_display();
     expect_screen("SEC ", "0000000002");
-    assert(single_clicks == 1 && !Board_KeyDropped());
+    assert(!Board_KeyDropped());
+}
+
+static void check_pages(void) {
+    assert(Firmware_Init() == APP_OK);
+    ticks(0, 100);
+    finish_display();
+    tap();
+    ticks(0, 349);
+    finish_display();
+    expect_screen("SEC ", "0000000000");
+    ticks(0, 1);
+    finish_display();
+    expect_screen("KEY ", "0000000000");
+    twice();
+    twice();
+    finish_display();
+    expect_screen("KEY ", "0000000002");
+    ticks(0, 2400); /* 秒表后台运行，计数页无须重画。 */
+    foreground();
+    assert(!info().pending);
+    click();
+    finish_display();
+    expect_screen("ERR ", "0000000000");
+    click();
+    finish_display();
+    expect_screen("SEC ", "0000000004");
+    twice(); /* 4270 毫秒暂停，随后离开计时页。 */
+    click();
+    finish_display();
+    expect_screen("KEY ", "0000000002");
+    hold();
+    finish_display();
+    expect_screen("KEY ", "0000000000");
+    click();
+    click();
+    finish_display();
+    expect_screen("STOP", "0000000004");
+    twice();
+    ticks(0, 729);
+    finish_display();
+    expect_screen("SEC ", "0000000004");
+    ticks(0, 1);
+    finish_display();
+    expect_screen("SEC ", "0000000005");
+}
+
+static void check_status_page(void) {
+    assert(Firmware_Init() == APP_OK);
+    ticks(0, 100);
+    finish_display();
+    click();
+    twice(); /* 先翻到计数页，再加一。 */
+    finish_display();
+    expect_screen("KEY ", "0000000001");
+    click();
+    nack_data = 1;
+    foreground();
+    foreground();
+    assert(info().error == OLED_NO_ACK && info().failures == 1);
+    nack_data = 0;
+    stuck = scl;
+    ticks(0, 1000);
+    foreground();
+    assert(info().error == OLED_CLOCK_TIMEOUT && info().failures == 2);
+    stuck = 0;
+    ticks(0, 2000);
+    finish_display();
+    expect_screen("ERR ", "0000000002");
+    twice();
+    finish_display();
+    expect_screen("REC ", "0000000001");
+    hold();
+    finish_display();
+    expect_screen("REC ", "0000000000");
+    assert(info().failures == 2 && info().recoveries == 1);
+    click();
+    click();
+    finish_display();
+    expect_screen("KEY ", "0000000001");
+    click();
+    finish_display();
+    expect_screen("REC ", "0000000000"); /* 切页保留当前统计项。 */
+    twice();
+    finish_display();
+    expect_screen("ERR ", "0000000000");
+
+    twice();
+    nack_data = 1;
+    foreground();
+    foreground();
+    assert(info().failures == 3);
+    nack_data = 0;
+    ticks(0, 1000);
+    finish_display(); /* 重新开屏后驱动才确认恢复。 */
+    assert(info().recoveries == 2);
+    finish_display(); /* 无须按键，下一轮应自动更新恢复次数。 */
+    expect_screen("REC ", "0000000001");
+    twice();
+    finish_display();
+    expect_screen("ERR ", "0000000001");
+}
+
+static void check_blink(void) {
+    unsigned i;
+    uint32_t writes;
+    assert(Firmware_Init() == APP_OK);
+    writes = led_writes;
+    ticks(0, 999);
+    finish_display();
+    assert(led_writes == writes && led_bsrr == LIGHT_OFF);
+    ticks(0, 1);
+    finish_display();
+    assert(led_writes == writes + 1 && led_bsrr == LIGHT_ON);
+    twice();
+    ticks(0, 840);
+    finish_display();
+    expect_screen("STOP", "0000000001");
+    assert(led_writes == writes + 2 && led_bsrr == LIGHT_OFF);
+    /* 六次单击转两圈，跨过两个翻转点。中间的灯和页面均无需输出。 */
+    for (i = 0; i < 6; ++i) click();
+    ticks(0, 419);
+    foreground();
+    assert(Board_Millis() == 4999 && led_writes == writes + 2 && !info().pending);
+    ticks(0, 1);
+    foreground();
+    assert(led_writes == writes + 3 && led_bsrr == LIGHT_ON);
+    for (i = 0; i < 6; ++i) click();
+    ticks(0, 420); /* 再跨三个翻转点，实际只写一次。 */
+    foreground();
+    assert(Board_Millis() == 8000 && led_writes == writes + 4 && led_bsrr == LIGHT_OFF);
+    assert(!info().pending && !Board_KeyDropped());
+    expect_screen("STOP", "0000000001");
+}
+
+static void check_timer_wrap(void) {
+    uint32_t start = UINT32_MAX - 499u, writes;
+    init_board();
+    writes = led_writes;
+    application(start, App_Init);
+    until_frame(start, 1);
+    application(499, App_Update); /* 毫秒计数回绕，实际只过了 999 毫秒。 */
+    assert(!info().pending && led_writes == writes);
+    application(500, App_Update);
+    until_frame(500, 2);
+    expect_screen("SEC ", "0000000001");
+    assert(led_writes == writes + 1 && led_bsrr == LIGHT_ON);
+    application(2500, App_Update);
+    until_frame(2500, 3);
+    expect_screen("SEC ", "0000000003");
+    assert(led_writes == writes + 1 && led_bsrr == LIGHT_ON);
 }
 
 static void check_backlog(void) {
@@ -447,7 +598,7 @@ static void check_backlog(void) {
     ticks(0, 760);
     stuck = 0;
     finish_display();
-    assert(info().recoveries == 1 && !single_clicks);
+    assert(info().recoveries == 1);
     expect_screen("SEC ", "0000000001"); /* 260 + 760 = 1020 */
     ticks(0, 979);
     finish_display();
@@ -457,15 +608,14 @@ static void check_backlog(void) {
     expect_screen("SEC ", "0000000002");
 
     assert(Firmware_Init() == APP_OK);
-    for (i = 0; i < KEY_CAPACITY; ++i) { tap(); ticks(0, 350); }
+    for (i = 0; i < KEY_CAPACITY; ++i) click();
     twice(); /* 满时丢弃新的双击，不得把已排队的单击覆盖掉。 */
-    assert(Board_KeyDropped() == 1 && single_clicks == 0);
+    assert(Board_KeyDropped() == 1);
     finish_display();
-    assert(single_clicks == KEY_CAPACITY);
-    expect_screen("SEC ", "0000000003");
+    expect_screen("ERR ", "0000000000"); /* 8 次单击后停在状态页。 */
     twice();
     finish_display();
-    expect_screen("STOP", "0000000003");
+    expect_screen("REC ", "0000000000");
     assert(Board_KeyDropped() == 1);
 }
 
@@ -480,6 +630,10 @@ int main(void) {
     assert(Board_Millis() == 1);
     check_isolation();
     check_key_timing();
+    check_pages();
+    check_status_page();
+    check_blink();
+    check_timer_wrap();
     check_backlog();
     return 0;
 }

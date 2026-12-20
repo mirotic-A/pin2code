@@ -6,6 +6,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { oledHeader } from '../firmware/f103-oled-layered/board-config.js';
+import { boardProfile } from '../src/board-profile.js';
 
 const exec = promisify(execFile);
 const load = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
@@ -36,14 +37,26 @@ test('layered board rejects a swapped key pin, wrong polarity or missing ground'
   }
 });
 
+test('layered pages require a matching active-low onboard LED', async () => {
+  const net = await load(fixture + 'netlist.json');
+  const profile = boardProfile('bluepill');
+  const led = profile.resources.find(r => r.name === 'LED_PC13');
+  led.activeLow = false;
+  await assert.rejects(oledHeader(net, profile), /板载指示灯/);
+  led.activeLow = true;
+  led.pin = 'PC14';
+  await assert.rejects(oledHeader(net, profile), /板载指示灯/);
+});
+
 for (const [scl, suffix] of [[8,''],[6,'pb67-']]) {
-  test('PB' + scl + ' layered display drives a simulated I2C panel, coalesces and recovers', async t => {
+  test('PB' + scl + ' layered pages handle timed gestures, LED catch-up and panel recovery', async t => {
     const header = await oledHeader(await load(fixture + suffix + 'netlist.json'));
     assert.ok(header.includes('OLED_SCL_BIT ' + scl + 'u'));
     assert.ok(header.includes('OLED_SDA_BIT ' + (scl + 1) + 'u'));
     assert.match(header, /OLED_ADDRESS7 0x3cu/);
     assert.match(header, /KEY_PA_BIT 0u/);
     assert.match(header, /KEY_ACTIVE_LOW 1u/);
+    assert.match(header, /ONBOARD_LED_CONFIG \{ 'C', 13u, LED_OPEN_DRAIN, LED_ACTIVE_LOW, LED_OFF \}/);
     try { await exec('gcc', ['--version']); }
     catch (e) {
       if (e.code === 'ENOENT') return t.skip('GCC required for host simulation');
@@ -60,7 +73,7 @@ for (const [scl, suffix] of [[8,''],[6,'pb67-']]) {
     await exec('gcc', ['-std=c99','-Wall','-Wextra','-Werror','-pedantic','-O2','-DOLED_HOST_TEST',
       '-I', dir, '-I', example, '-Ifirmware/drivers', 'tests/oled-layered.c',
       example + '/board.c', example + '/app.c', example + '/main.c', 'firmware/drivers/key.c', 'firmware/drivers/oled.c',
-      'firmware/drivers/soft_i2c.c', 'firmware/drivers/timer.c', '-o',exe]);
+      'firmware/drivers/soft_i2c.c', 'firmware/drivers/timer.c', 'firmware/drivers/led.c', '-o',exe]);
     await exec(exe, [], { cwd:dir, timeout:10000 });
   });
 }

@@ -12,6 +12,18 @@ export async function blinkBoardConfig(board, profile) {
     throw new Error('分层闪灯需要教学网表，请选择示例网表或对应的本地教学工程');
   }
   const deployment = await validateF103Board(board);
+  const { initializer, configuration } = onboardLedConfig(board, deployment, profile);
+  const header = [
+    '/* Generated for the checked F103 blink example. */',
+    '#define BLINK_CLOCK_HZ 8000000u',
+    '#define BLINK_LED_CONFIG ' + initializer,
+    '',
+  ].join('\n');
+  return { header, configuration };
+}
+
+// 两个分层示例共用同一组板载灯约束。调用者先校验各自所需的教学网表。
+export function onboardLedConfig(board, deployment, profile) {
   const mcu = board.components.find(c => c.designator === 'U1');
   const pin = deployment.heartbeatPin;
   const resources = profile?.resources?.filter(r => r.pin === pin || r.name === 'LED_PC13');
@@ -22,13 +34,8 @@ export async function blinkBoardConfig(board, profile) {
       deployment.heartbeatMode !== 'open-drain-2mhz' || deployment.clock !== 'reset-hsi-8mhz') {
     throw new Error('板载指示灯的引脚、有效电平、输出模式或时钟与已验证配置不一致');
   }
-  const header = [
-    '/* Generated for the checked F103 blink example. */',
-    '#define BLINK_CLOCK_HZ 8000000u',
-    `#define BLINK_LED_CONFIG { '${pin[1]}', ${Number(pin.slice(2))}u, LED_OPEN_DRAIN, LED_ACTIVE_LOW, LED_OFF }`,
-    '',
-  ].join('\n');
-  return { header, configuration: {
+  const initializer = `{ '${pin[1]}', ${Number(pin.slice(2))}u, LED_OPEN_DRAIN, LED_ACTIVE_LOW, LED_OFF }`;
+  return { initializer, configuration: {
     clock: deployment.clock, heartbeatPin: pin, heartbeatMode: deployment.heartbeatMode,
     activeLow: led.activeLow, initial: 'off',
   } };

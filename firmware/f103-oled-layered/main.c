@@ -24,7 +24,8 @@ static AppStatus run_frame(uint32_t at_ms, KeyEvent event, AppStatus (*step)(voi
 }
 
 AppStatus Firmware_Init(void) {
-    if (Board_Init() != OLED_OK) return APP_DISPLAY_ERROR;
+    AppStatus status = Board_Init();
+    if (status != APP_OK) return status;
     previous_ms = 0;
     return run_frame(0, KEY_NONE, App_Init);
 }
