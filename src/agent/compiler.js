@@ -3,7 +3,7 @@ import { promisify, isDeepStrictEqual } from 'node:util';
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { targetInputs } from '../f103-targets.js';
+import { layeredTarget, targetInputs } from '../f103-targets.js';
 
 const exec = promisify(execFile);
 export const DEFAULT_COMPILER_BIN = 'D:\\Keil_v5\\ARM\\ARMCC\\bin';
@@ -18,7 +18,7 @@ export function formatBuildResult(result) {
   const { stackPointer, resetVector } = result.vectors;
   const bin = result.artifacts['firmware.bin'];
   return [
-    (result.target === 'f103-blink' ? 'F103 分层闪灯' : 'F103 OLED') + ' 工程编译通过。未烧录，未实板验证。',
+    (layeredTarget(result.target)?.label ?? 'F103 OLED') + ' 工程编译通过。未烧录，未实板验证。',
     '工程目录 ' + result.directory,
     '固件文件 ' + join(result.buildDirectory, 'firmware.bin'),
     'BIN 大小 ' + bin.bytes + ' 字节，SHA256 ' + bin.sha256,
@@ -113,7 +113,7 @@ export async function compileF103(directory, expectedSources, options = {}, depe
       reset - 1 < 0x08000000 || reset - 1 >= 0x08000000 + binary.length) throw new Error('Invalid Cortex-M3 startup vectors');
     report.vectors = { stackPointer: sp, resetVector: reset,
       stackPointerHex: hex32(sp), resetVectorHex: hex32(reset), resetEntryHex: hex32(reset - 1) };
-    if (target === 'f103-blink') {
+    if (layeredTarget(target)) {
       const map = await readFile(join(buildDirectory, 'firmware.map'), 'utf8');
       report.vectors.sysTickVector = checkF103Vectors(binary, map);
       report.vectors.sysTickVectorHex = hex32(report.vectors.sysTickVector);

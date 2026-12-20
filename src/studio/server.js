@@ -12,7 +12,14 @@ import { createProvider } from '../agent/provider.js';
 import { planF103 } from '../agent/f103-plan.js';
 import { generateF103Oled, validateF103Board } from '../generators/f103-oled.js';
 import { generateF103Blink } from '../generators/f103-blink.js';
+import { generateF103OledLayered } from '../generators/f103-oled-layered.js';
 import { compileF103, generatedHashes } from '../agent/compiler.js';
+
+const generators = new Map([
+  ['f103-oled', generateF103Oled],
+  ['f103-blink', generateF103Blink],
+  ['f103-oled-layered', generateF103OledLayered],
+]);
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const contractPath = join(root, 'profiles/boards/f103-oled-observed.json');
@@ -35,12 +42,13 @@ async function projects(options) {
 }
 
 export async function build({ task, ai, compile, project = '', reserved = '', example = '', expected = '', profile = '', target = 'f103-oled' }, options = {}, fixture = null) {
-  const blink = target === 'f103-blink';
-  if (blink) {
-    if (ai) throw Error('分层闪灯只支持本地规则');
+  const generate = generators.get(target);
+  if (!generate) throw Error('未知工程类型');
+  if (target !== 'f103-oled') {
+    if (ai) throw Error('分层工程只支持本地规则');
     if (profile !== 'bluepill') throw Error('请在开发板配置中选择 STM32F103 Blue Pill');
     if (!example && !project) throw Error('请选择示例网表或对应的本地教学工程');
-  } else if (target !== 'f103-oled') throw Error('未知工程类型');
+  }
   if (example) fixture = examples.get(example);
   let contract;
   if (fixture) {
@@ -57,7 +65,7 @@ export async function build({ task, ai, compile, project = '', reserved = '', ex
     provider: 'deepseek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com',
   });
   if (ai || reserved || expected) {
-    const deployment = await validateF103Board(contract,!blink);
+    const deployment = await validateF103Board(contract, target !== 'f103-blink');
     if (expected && expected !== deployment.oledPins.scl) throw Error('接线已变化，请重新检查预留和方案');
     const conflict = checkReservation(deployment,reserved);
     if (conflict) {
@@ -73,9 +81,7 @@ export async function build({ task, ai, compile, project = '', reserved = '', ex
   }
   const plan = ai ? await planF103(provider(), task) : null;
   const app = plan?.app ?? task;
-  const { files, report } = blink
-    ? await generateF103Blink(contract, app, boardProfile(profile))
-    : await generateF103Oled(contract, app);
+  const { files, report } = await generate(contract, app, boardProfile(profile));
   const diagnostics = describeBoard(contract,profile,report.configuration);
   if (profile) {
     report.boardProfile = diagnostics;
@@ -179,7 +185,7 @@ export function studio(options = {}) {
         try { return reply(200,await board.handle(req.url,data)); }
         finally { busy = false; }
       }
-      if (data?.target !== undefined && !['f103-oled','f103-blink'].includes(data.target))
+      if (data?.target !== undefined && !generators.has(data.target))
         return reply(400, { error: '未知工程类型' });
       if (typeof data?.task !== 'string' || !data.task.trim() || data.task.length > 160 ||
         typeof data.ai !== 'boolean' || typeof data.compile !== 'boolean' ||

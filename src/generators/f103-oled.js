@@ -27,7 +27,7 @@ export function parseBlinkInterval(request) {
 }
 
 // Deliberately narrow first hardware target. Never silently ignore wiring changes.
-export function parseF103App(request) {
+export function parseF103App(request, { pagesOnly = false } = {}) {
   if (typeof request !== 'string' || request.length > 160) throw new Error('Invalid F103 application request');
   const parts = request.replace(/\s/g, '').replace(/。$/, '').toUpperCase().split(/，|,|并且|并|同时|和/);
   let ledToggleMs, display;
@@ -36,21 +36,23 @@ export function parseF103App(request) {
       display = 'multi-page';
       continue;
     }
-    if (!display && /^(?:OLED显示)?按键计数$/.test(part)) {
+    if (!pagesOnly && !display && /^(?:OLED显示)?按键计数$/.test(part)) {
       display = 'button-count';
       continue;
     }
-    if (!display && /^(?:让)?OLED(?:屏幕|屏)?显示(?:开机)?运行时间$/.test(part)) {
+    if (!pagesOnly && !display && /^(?:让)?OLED(?:屏幕|屏)?显示(?:开机)?运行时间$/.test(part)) {
       display = 'uptime-seconds';
       continue;
     }
     const interval = ledInterval(part);
     if (ledToggleMs !== undefined || interval === undefined) {
+      if (pagesOnly) throw new Error('分层三页仅支持三页切换和可选的翻转间隔，如“LED每隔1秒翻转一次，三页切换”');
       throw new Error('无法完整解析需求，请使用 LED每隔1秒翻转一次，OLED显示运行时间');
     }
     ledToggleMs = interval;
   }
-  return { ledToggleMs: ledToggleMs ?? 500, display: display ?? 'frames' };
+  if (pagesOnly && !display) throw new Error('请在需求中写明“三页切换”。只控制指示灯时请选择“仅板载灯（分层）”。');
+  return { ledToggleMs: ledToggleMs ?? (pagesOnly ? 1000 : 500), display: display ?? 'frames' };
 }
 
 // Only the verified teaching schematic may reuse the observed deployment settings.
