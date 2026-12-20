@@ -21,12 +21,29 @@ test('layered display requires checked teaching wiring and address', async () =>
   await assert.rejects(oledHeader(JSON.stringify(net)));
 });
 
+test('layered board rejects a swapped key pin, wrong polarity or missing ground', async () => {
+  for (const suffix of ['', 'pb67-']) {
+    const net = JSON.parse(await load(fixture + suffix + 'netlist.json'));
+    for (const change of [
+      c => { c.U1.pinInfoMap['10'].name = 'PA1'; },
+      c => { c.SW1.props['Active Level'] = 'high'; },
+      c => { c.SW1.pinInfoMap['3'].net = '3V3'; },
+    ]) {
+      const altered = structuredClone(net);
+      change(altered.components);
+      await assert.rejects(oledHeader(JSON.stringify(altered)));
+    }
+  }
+});
+
 for (const [scl, suffix] of [[8,''],[6,'pb67-']]) {
   test('PB' + scl + ' layered display drives a simulated I2C panel, coalesces and recovers', async t => {
     const header = await oledHeader(await load(fixture + suffix + 'netlist.json'));
     assert.ok(header.includes('OLED_SCL_BIT ' + scl + 'u'));
     assert.ok(header.includes('OLED_SDA_BIT ' + (scl + 1) + 'u'));
     assert.match(header, /OLED_ADDRESS7 0x3cu/);
+    assert.match(header, /KEY_PA_BIT 0u/);
+    assert.match(header, /KEY_ACTIVE_LOW 1u/);
     try { await exec('gcc', ['--version']); }
     catch (e) {
       if (e.code === 'ENOENT') return t.skip('GCC required for host simulation');
@@ -42,7 +59,7 @@ for (const [scl, suffix] of [[8,''],[6,'pb67-']]) {
     const exe = join(dir, 'display.exe');
     await exec('gcc', ['-std=c99','-Wall','-Wextra','-Werror','-pedantic','-O2','-DOLED_HOST_TEST',
       '-I', dir, '-I', example, '-Ifirmware/drivers', 'tests/oled-layered.c',
-      example + '/board.c', example + '/app.c', 'firmware/drivers/oled.c',
+      example + '/board.c', example + '/app.c', example + '/main.c', 'firmware/drivers/key.c', 'firmware/drivers/oled.c',
       'firmware/drivers/soft_i2c.c', 'firmware/drivers/timer.c', '-o',exe]);
     await exec(exe, [], { cwd:dir, timeout:10000 });
   });
