@@ -38,8 +38,8 @@ export async function snapshotSources(directory, target = 'f103-oled') {
   return result;
 }
 
-export function checkBlinkVectors(image, map) {
-  if (image.length < 64 || image.length > 65536) throw new Error('闪灯镜像长度异常');
+export function checkF103Vectors(image, map) {
+  if (image.length < 64 || image.length > 65536) throw new Error('F103 镜像长度异常');
   const sp = image.readUInt32LE(0);
   if (sp <= 0x20000000 || sp > 0x20005000 || sp % 8) throw new Error('初始栈指针异常');
   for (const [slot, name] of [[1, 'Reset_Handler'], [15, 'SysTick_Handler']]) {
@@ -53,6 +53,8 @@ export function checkBlinkVectors(image, map) {
   }
   return image.readUInt32LE(60);
 }
+
+export { checkF103Vectors as checkBlinkVectors };
 
 // Fixed executable/argument list; never execute generated scripts or a shell.
 export async function compileF103(directory, expectedSources, options = {}, dependencies = {}) {
@@ -113,7 +115,7 @@ export async function compileF103(directory, expectedSources, options = {}, depe
       stackPointerHex: hex32(sp), resetVectorHex: hex32(reset), resetEntryHex: hex32(reset - 1) };
     if (target === 'f103-blink') {
       const map = await readFile(join(buildDirectory, 'firmware.map'), 'utf8');
-      report.vectors.sysTickVector = checkBlinkVectors(binary, map);
+      report.vectors.sysTickVector = checkF103Vectors(binary, map);
       report.vectors.sysTickVectorHex = hex32(report.vectors.sysTickVector);
     }
     report.ok = true; report.verification.compiled = true;
